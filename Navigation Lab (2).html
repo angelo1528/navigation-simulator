@@ -1,0 +1,1557 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Navigation Lab</title>
+<meta name="claude:search" content="A two-screen traffic simulator. One screen is a third-person, navigation-style view from behind a car that follows a route through a city, with signals, crosswalks, turn banners and rerouting. The other is a top-down overview of 12 by 12 city blocks where you can tap a car's brakes to start a phantom jam, close a road, cause an accident, or make a car stall, and watch traffic react. A simulator, not a real navigation app.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0f1217);--ink:light-dark(#10131a,#e9ebef);--mute:light-dark(#5a6170,#9aa3b1);--line:light-dark(#e2e5ea,#262c36);--card:light-dark(#f5f6f8,#161a21);--red:light-dark(#c1121f,#ff5c66);--blue:light-dark(#0b4f8a,#62aefc);--go:light-dark(#168a4a,#3ddc84)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Literata,Georgia,serif;font-weight:600;line-height:1.1;margin:0}
+p{margin:0 0 10px}
+.wrap{max-width:1280px;margin:0 auto;padding:0 20px}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{padding:22px 0 14px;border-bottom:1px solid var(--line)}
+header h1{font-size:clamp(28px,4vw,40px)}
+header p{color:var(--mute);max-width:78ch;margin:6px 0 0}
+</style>
+<header>
+  <div class="wrap">
+    <h1>Navigation Lab</h1>
+    <p>A traffic simulator. The large screen is the view from your car as it follows a navigation app's route. The small map shows the city from above, and you can expand it to set a destination and change the traffic. This is a simulator, not a real navigation app, and its numbers are not calibrated to real traffic.</p>
+  </div>
+</header>
+
+<style>
+main{padding:22px 0 48px}
+.duo{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:22px;align-items:start}
+@media(max-width:940px){.duo{grid-template-columns:minmax(0,1fr)}}
+.card{display:flex;flex-direction:column;gap:10px}
+.cardhead{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.cardhead h2{font-size:22px}
+.cardhead span{font-size:13px;color:var(--mute)}
+canvas.sq{width:100%;aspect-ratio:1;display:block;border-radius:10px;background:var(--card)}
+#ov{cursor:crosshair;touch-action:manipulation}
+.tools{display:flex;flex-wrap:wrap;gap:6px}
+.tools label{display:inline-flex}
+.tools input{position:absolute;opacity:0;pointer-events:none}
+.tools i{font-style:normal;font-size:14px;font-weight:500;padding:8px 12px;min-height:44px;display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);border-radius:8px;cursor:pointer;background:var(--bg)}
+.tools input:checked+i{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.tools input:focus-visible+i{outline:2px solid var(--blue);outline-offset:2px}
+.tools i b{display:inline-block;width:10px;height:10px;border-radius:50%}
+.hint{font-size:14px;color:var(--mute);margin:0;min-height:2.9em}
+.key{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--mute)}
+.key span{display:inline-flex;align-items:center;gap:6px}
+.key i{display:inline-block;width:12px;height:7px;border-radius:2px}
+.jamwrap h3{font-size:16px;margin-bottom:2px}
+.jamwrap p{font-size:13px;color:var(--mute);margin-bottom:4px}
+canvas#jam{width:100%;height:96px;display:block}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+@media(max-width:520px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.stats div{background:var(--bg);padding:8px 10px}
+.stats span{display:block;font-size:12px;color:var(--mute)}
+.stats b{font:600 22px/1.15 Literata,Georgia,serif}
+.log{list-style:none;margin:0;padding:0;font-size:14px;border-top:1px solid var(--line)}
+.log li{padding:6px 0;border-bottom:1px solid var(--line);display:grid;grid-template-columns:3.4em minmax(0,1fr);gap:8px}
+.log li time{color:var(--mute);font-variant-numeric:tabular-nums}
+.sub{font-size:16px;font-family:Literata,Georgia,serif;font-weight:600;margin:6px 0 0}
+.controls{margin-top:26px;border-top:1px solid var(--line);padding-top:18px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px 28px;align-items:end}
+@media(max-width:900px){.controls{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.controls{grid-template-columns:minmax(0,1fr)}}
+.ctl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;font-size:14px}
+.ctl output{font-weight:600;font-variant-numeric:tabular-nums}
+.ctl input{grid-column:1/-1;width:100%;height:28px;accent-color:var(--red)}
+.btns{display:flex;flex-wrap:wrap;gap:8px;grid-column:1/-1}
+.btns button{min-height:44px;padding:8px 16px;border-radius:8px;border:1px solid var(--ink);background:var(--bg);cursor:pointer;font-weight:500}
+.btns button.pri{background:var(--red);border-color:var(--red);color:#fff}
+.how{margin:0 0 20px;padding:14px 18px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+.how h2{font-size:20px;margin-bottom:6px}
+.how ol{margin:0;padding-left:22px;display:grid;gap:4px;font-size:15px}
+.xbtn{min-height:44px;padding:8px 14px;border-radius:8px;border:1px solid var(--ink);background:var(--bg);cursor:pointer;font-weight:500}
+.ctl.drive{padding:6px 2px}
+body.mapbig{overflow:hidden}
+.card.big{position:fixed;inset:0;z-index:50;background:var(--bg);padding:14px 20px;overflow:auto;align-items:center}
+.card.big>*{width:100%;max-width:min(1100px,calc(100vh - 220px))}
+.card.big .cardhead{max-width:1100px}
+.card.big canvas.sq{width:min(100%,calc(100vh - 230px));margin:0 auto}
+.about{margin-top:28px;border-top:1px solid var(--line);padding-top:14px;max-width:80ch;color:var(--mute);font-size:14px}
+.about summary{cursor:pointer;color:var(--ink);font-weight:500;min-height:44px;display:flex;align-items:center}
+</style>
+<main class="wrap">
+  <section class="how" aria-label="How to use">
+    <h2>How to use it</h2>
+    <ol>
+      <li><b>Set a destination.</b> With <i>Set destination</i> selected, click any intersection on the map. A green ring means it is far enough away. A red ring means it is too close: pick one more than 8 blocks from your car. Press <i>Expand map</i> to see the whole city.</li>
+      <li><b>Drive faster or slower.</b> Move <i>Your driving speed</i> under the car view. 100% is the speed limit, and other cars can still hold you back.</li>
+      <li><b>Change the traffic.</b> Pick another tool, then click the map: brake a car for a phantom jam, cause an accident, close a road, or make a car slow or stalled. Watch your route change in the car view.</li>
+    </ol>
+  </section>
+
+  <div class="duo">
+    <section class="card" aria-labelledby="h-ch">
+      <div class="cardhead"><h2 id="h-ch">Your car</h2><span>third person, about 2 × 2 blocks</span></div>
+      <canvas id="ch" class="sq" aria-label="Third-person navigation view from behind your car"></canvas>
+      <label class="ctl drive">Your driving speed <output id="vmO"></output><input type="range" id="vm" min="40" max="130" step="5" value="100"></label>
+      <div class="stats">
+        <div><span>App's ETA</span><b id="sEta">–</b></div>
+        <div><span>Trip so far</span><b id="sTrip">–</b></div>
+        <div><span>Reroutes</span><b id="sRe">0</b></div>
+        <div><span>Cars stopped</span><b id="sStop">–</b></div>
+      </div>
+      <p class="sub">Route changes</p>
+      <ul class="log" id="log"></ul>
+      <p class="hint" style="margin-top:4px">Your car follows the app. When a road ahead closes it reroutes at once. An accident only shows up once the app's traffic data catches up.</p>
+    </section>
+    <section class="card" aria-labelledby="h-ov">
+      <div class="cardhead"><h2 id="h-ov">Map and traffic</h2><button type="button" id="expand" class="xbtn" aria-expanded="false">Expand map</button></div>
+      <div class="tools" role="radiogroup" aria-label="Edit tool">
+        <label><input type="radio" name="tool" value="dest" checked><i><b style="background:#e02f23;border:2px solid #fff;box-shadow:0 0 0 1px #e02f23"></b>Set destination</i></label>
+        <label><input type="radio" name="tool" value="phantom"><i><b style="background:#2c7be5"></b>Phantom jam</i></label>
+        <label><input type="radio" name="tool" value="accident"><i><b style="background:#e2392b"></b>Accident</i></label>
+        <label><input type="radio" name="tool" value="block"><i><b style="background:#e2392b;border-radius:2px"></b>Road block</i></label>
+        <label><input type="radio" name="tool" value="stall"><i><b style="background:#8a4bd6"></b>Slow or stalled car</i></label>
+        <label><input type="radio" name="tool" value="erase"><i><b style="background:#888"></b>Remove</i></label>
+      </div>
+      <canvas id="ov" class="sq" aria-label="Top-down map of traffic. Click to edit traffic."></canvas>
+      <p class="hint" id="ovHint">Set destination: click an intersection more than 8 blocks from your car. Press Expand map to see the whole city.</p>
+      <div class="key">
+        <span><i style="background:#26b866"></i>Flowing</span><span><i style="background:#f2c230"></i>Slowing</span><span><i style="background:#ee8b2a"></i>Crawling</span><span><i style="background:#e02f23"></i>Stopped</span>
+        <span><i style="background:#8a4bd6"></i>Slow or stalled</span><span><i style="background:#1464ff"></i>Your car</span>
+      </div>
+
+    </section>
+
+  </div>
+
+  <div class="controls">
+    <label class="ctl">Cars on the road <output id="carsO"></output><input type="range" id="cars" min="100" max="1200" step="50" value="450"></label>
+    <label class="ctl">Drivers using the app <output id="appO"></output><input type="range" id="app" min="0" max="100" step="5" value="50"></label>
+    <label class="ctl">Traffic data delay <output id="delayO"></output><input type="range" id="delay" min="0" max="300" step="15" value="0"></label>
+    <label class="ctl">Brake tap holds for <output id="holdO"></output><input type="range" id="hold" min="2" max="30" step="1" value="15"></label>
+    <label class="ctl">Accident lasts <output id="accO"></output><input type="range" id="acc" min="30" max="300" step="10" value="120"></label>
+    <label class="ctl">Simulation speed <output id="spdO"></output><input type="range" id="spd" min="1" max="10" step="1" value="1"></label>
+    <div class="btns"><button class="pri" id="newTrip" type="button">New trip</button><button id="pause" type="button">Pause</button><button id="clearAll" type="button">Clear all edits</button><button id="restart" type="button">Restart city</button></div>
+  </div>
+
+  <details class="about">
+    <summary>What this simulator simplifies</summary>
+    <ul>
+      <li>The city is an idealized 16 × 16 block grid: every fourth street is a 40 mph arterial, the rest are 25 mph streets. Every intersection has a fixed-timing signal. Streets have one lane each way.</li>
+      <li>The simulated app only knows travel times measured by cars that already drove each street. It has no real maps, turn penalties, tolls or live incident feeds.</li>
+      <li>All cars behave alike, with small random differences. There are no lane changes, pedestrians, parking or turn lanes.</li>
+      <li>Buildings and the 3D view are for orientation only. Results show how the model behaves, not how any real city or app behaves.</li>
+    </ul>
+  </details>
+</main>
+
+<script>
+/* Navigation Lab: simulation core (no DOM).
+   1. City      - a road graph: intersections (nodes) and one-way road links.
+   2. Costs     - how long a link takes to drive given how many cars are on it (BPR curve).
+   3. Routing   - Dijkstra and A* over link costs, with an optional record of the search.
+   4. Traffic   - cars that drive their routes, in one of two engines:
+                  'meso' (road-load: speed set by how full the link is, fast, thousands of cars)
+                  'idm'  (car-following + traffic signals: real queues, a few hundred cars)
+   5. The app   - what a navigation app knows (measured travel times, delayed),
+                  how often it reroutes, and whether it routes selfishly or city-wide.
+*/
+const Nav = (() => {
+  'use strict';
+
+  // ---------------------------------------------------------------- constants
+  const C = {
+    BLOCK: 200,          // metres between intersections
+    N: 16,               // blocks per side (17 x 17 intersections)
+    ART_EVERY: 4,        // every 4th street is an arterial
+    V_ART: 17.9,         // 40 mph, arterial speed limit (m/s)
+    V_LOC: 11.2,         // 25 mph, local street speed limit (m/s)
+    LANES_ART: 2, LANES_LOC: 1,
+    SAT: 0.5,            // saturation flow: 0.5 cars/s per lane on green (1,800 per hour)
+    JAM: 7.5,            // metres of road per stopped car (storage)
+    STUCK: 60,           // a car blocked this long squeezes in anyway (prevents permanent gridlock)
+    CYCLE: 60,           // traffic signal cycle (s)
+    BPR_A: 0.15, BPR_B: 4,
+    SPILL_AT: 0.6, SPILL_W: 120,
+    EXT: 1,              // city-wide routing: weight on the delay a driver adds to others
+    CAR_LEN: 4.5,
+    SB: 9.5,             // stop line sits this far before the intersection centre (m)
+    SLOW_V: 4,           // a 'slow driver' crawls at this speed (m/s, about 9 mph)
+    SNAP: 5,             // the app stores a traffic snapshot every 5 s
+    SNAPS: 73,           // ... and keeps 6 minutes of them
+    INC_SPEED: 0.4,      // an accident cuts the link's speed to 40%
+    INC_CAP: 0.3,        // ... and its capacity to 30%
+  };
+
+  // ---------------------------------------------------------------- random numbers (seeded, repeatable)
+  function rng(seed) {
+    let a = seed >>> 0;
+    return function () {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  // ---------------------------------------------------------------- binary min-heap (priority queue)
+  function Heap() { this.k = []; this.v = []; }
+  Heap.prototype.push = function (key, val) {
+    const k = this.k, v = this.v; let i = k.length; k.push(key); v.push(val);
+    while (i > 0) { const p = (i - 1) >> 1; if (k[p] <= key) break; k[i] = k[p]; v[i] = v[p]; i = p; }
+    k[i] = key; v[i] = val;
+  };
+  Heap.prototype.pop = function () {
+    const k = this.k, v = this.v, top = v[0], lk = k.pop(), lv = v.pop(), n = k.length;
+    if (n > 0) {
+      let i = 0;
+      for (;;) {
+        let c = 2 * i + 1; if (c >= n) break;
+        if (c + 1 < n && k[c + 1] < k[c]) c++;
+        if (k[c] >= lk) break;
+        k[i] = k[c]; v[i] = v[c]; i = c;
+      }
+      k[i] = lk; v[i] = lv;
+    }
+    return top;
+  };
+  Object.defineProperty(Heap.prototype, 'size', { get() { return this.k.length; } });
+
+  // ---------------------------------------------------------------- 1. the city
+  // Webster's uniform delay: a car arriving at random waits on average C*(1-g)^2/2 at a signal
+  // that is green for fraction g of the cycle. Used as each link's built-in intersection delay.
+  const signalDelay = g => C.CYCLE * (1 - g) * (1 - g) / 2;
+
+  function finishCity(city) {
+    const key = new Map(city.links.map(l => [l.from + ',' + l.to, l.id]));
+    for (const L of city.links) {
+      L.t0 = L.len / L.vFree + L.delay;   // free-flow travel time, no other cars
+      L.closed = false; L.incident = false;
+      const r = key.get(L.to + ',' + L.from); L.rev = r === undefined ? -1 : r;
+    }
+    // speed used by the A* heuristic: the fastest any link can be crossed, per metre of straight distance
+    let hs = 0;
+    for (const L of city.links) {
+      const a = city.nodes[L.from], b = city.nodes[L.to];
+      const d = city.metric === 'manhattan' ? Math.abs(a.x - b.x) + Math.abs(a.y - b.y) : Math.hypot(a.x - b.x, a.y - b.y);
+      hs = Math.max(hs, d / L.t0);
+    }
+    city.hSpeed = hs;
+    return city;
+  }
+
+  function buildGrid(n = C.N) {
+    const W = n + 1, nodes = [], links = [];
+    for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
+      const ewArt = j % C.ART_EVERY === 0, nsArt = i % C.ART_EVERY === 0;
+      // arterials get the longer green where they cross a local street
+      const gEW = ewArt && !nsArt ? 0.65 : nsArt && !ewArt ? 0.35 : 0.5;
+      // offsets make a green wave for eastbound arterial traffic
+      const off = (i * C.BLOCK / C.V_ART) % C.CYCLE;
+      nodes.push({ id: j * W + i, i, j, x: i * C.BLOCK, y: j * C.BLOCK, out: [], inn: [], gEW, off });
+    }
+    const add = (a, b, dir) => {
+      const A = nodes[a], B = nodes[b];
+      const art = dir === 'EW' ? A.j % C.ART_EVERY === 0 : A.i % C.ART_EVERY === 0;
+      const g = dir === 'EW' ? B.gEW : 1 - B.gEW;
+      const lanes = art ? C.LANES_ART : C.LANES_LOC;
+      const L = {
+        id: links.length, from: a, to: b, dir, len: C.BLOCK, type: art ? 'art' : 'loc', fn: 'queue',
+        vFree: art ? C.V_ART : C.V_LOC, lanes, green: g, delay: signalDelay(g),
+        flow: lanes * C.SAT * g,                 // cars per second that can leave through the signal
+        store: C.BLOCK * lanes / C.JAM,          // cars that fit on the link bumper to bumper
+      };
+      links.push(L); A.out.push(L.id); B.inn.push(L.id);
+    };
+    for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
+      const id = j * W + i;
+      if (i < n) { add(id, id + 1, 'EW'); add(id + 1, id, 'EW'); }
+      if (j < n) { add(id, id + W, 'NS'); add(id + W, id, 'NS'); }
+    }
+    return finishCity({ kind: 'grid', n, W, nodes, links, metric: 'manhattan', signals: true });
+  }
+
+  // The classic Braess network: Start -> (A or B) -> End, two narrow streets whose time grows
+  // with traffic, two long highways that never slow down, and an optional connector A -> B.
+  function buildBraess() {
+    const P = [[0, 600], [900, 0], [900, 1200], [1800, 600]]; // S, A, B, E (metres)
+    const nodes = P.map((p, id) => ({ id, i: 0, j: 0, x: p[0], y: p[1], out: [], inn: [], gEW: 0.5, off: 0 }));
+    const links = [];
+    const add = (a, b, kind) => {
+      const A = nodes[a], B = nodes[b], len = Math.hypot(A.x - B.x, A.y - B.y);
+      const L = { id: links.length, from: a, to: b, dir: 'EW', len, type: kind, delay: 0, flow: Infinity, store: Infinity };
+      if (kind === 'narrow') { L.fn = 'linear'; L.vFree = len / 20; L.k = 1.6; }   // 20 s empty, +1.6 s per car on it
+      if (kind === 'highway') { L.fn = 'fixed'; L.vFree = len / 90; }              // always 90 s
+      if (kind === 'connector') { L.fn = 'fixed'; L.vFree = len / 5; }             // 5 s
+      links.push(L); A.out.push(L.id); B.inn.push(L.id);
+    };
+    add(0, 1, 'narrow'); add(1, 3, 'highway'); add(0, 2, 'highway'); add(2, 3, 'narrow'); add(1, 2, 'connector');
+    const city = finishCity({ kind: 'braess', nodes, links, metric: 'euclid', signals: false });
+    city.links[4].closed = true; // connector starts closed
+    city.S = 0; city.E = 3;
+    return city;
+  }
+
+  // ---------------------------------------------------------------- 2. link travel time
+  // Free-flow time: drive the block at the limit, plus the average wait at the signal.
+  function freeTime(L) {
+    const vF = L.incident ? L.vFree * C.INC_SPEED : L.vFree;
+    return L.len / vF + L.delay;
+  }
+  // Grid links ('queue') get their congestion from the queue model in the engine, so their
+  // time on entry is the free-flow time. Braess links use a formula instead.
+  function linkTime(L, n) {
+    if (L.closed) return Infinity;
+    if (L.fn === 'linear') return freeTime(L) + L.k * n;
+    return freeTime(L);
+  }
+  // A link close to full is about to block the intersection behind it, delaying cross traffic
+  // that never meant to use it. City-wide routing charges for that risk.
+  function spillCost(L, n) {
+    if (!(L.store < Infinity)) return 0;
+    const f = n / L.store;
+    return f > C.SPILL_AT ? C.SPILL_W * (f - C.SPILL_AT) / (1 - C.SPILL_AT) : 0;
+  }
+  function flowCap(L) { return L.incident ? L.flow * C.INC_CAP : L.flow; }
+  // BPR (Bureau of Public Roads) curve t = t0 (1 + 0.15 x^4). It has the property that the
+  // extra delay one more car imposes on everyone else is exactly 4 (t - t0). City-wide routing
+  // uses that: the app charges each driver their own time plus the time they cost others.
+  function marginalCost(L, T, n) {
+    if (L.closed) return Infinity;
+    if (L.fn === 'linear') return T + n * L.k;
+    if (L.fn === 'fixed') return T;
+    return T + (L.extK !== undefined ? L.extK : C.EXT) * Math.max(0, T - L.t0);
+  }
+
+  // ---------------------------------------------------------------- 3. routing
+  function heuristic(city, a, b) {
+    const A = city.nodes[a], B = city.nodes[b];
+    const d = city.metric === 'manhattan' ? Math.abs(A.x - B.x) + Math.abs(A.y - B.y) : Math.hypot(A.x - B.x, A.y - B.y);
+    return d / city.hSpeed;
+  }
+
+  // Shortest path from node src to node dst. cost(linkId) -> seconds (Infinity = unusable).
+  // opt.astar: use the A* heuristic. opt.record: keep the order nodes were settled in.
+  function route(city, src, dst, cost, opt = {}) {
+    const n = city.nodes.length, links = city.links;
+    const g = new Float64Array(n).fill(Infinity), prev = new Int32Array(n).fill(-1), done = new Uint8Array(n);
+    const heap = new Heap(), order = opt.record ? [] : null;
+    const h = opt.astar ? (v => heuristic(city, v, dst)) : (() => 0);
+    g[src] = 0; heap.push(h(src), src);
+    let settled = 0, pushes = 1;
+    while (heap.size) {
+      const u = heap.pop();
+      if (done[u]) continue;
+      done[u] = 1; settled++;
+      if (order) order.push(u);
+      if (u === dst) break;
+      for (const l of city.nodes[u].out) {
+        const c = cost(l);
+        if (!(c < Infinity)) continue;
+        const v = links[l].to, nv = g[u] + c;
+        if (nv < g[v]) { g[v] = nv; prev[v] = l; heap.push(nv + h(v), v); pushes++; }
+      }
+    }
+    if (!(g[dst] < Infinity)) return { path: null, cost: Infinity, settled, pushes, order };
+    const path = [];
+    for (let v = dst; v !== src; v = links[prev[v]].from) path.push(prev[v]);
+    path.reverse();
+    return { path, cost: g[dst], settled, pushes, order, g: opt.record ? g : null };
+  }
+
+  // ---------------------------------------------------------------- 4. traffic
+  const DEFAULTS = {
+    engine: 'meso',      // 'meso' or 'idm'
+    cars: 900,           // cars on the road at once (grid demand)
+    rate: 0,             // cars per second (Braess demand); used instead of `cars` when > 0
+    appShare: 0.5,       // fraction of drivers using the app
+    delay: 0,            // how stale the app's traffic data is (s)
+    replan: 30,          // how often app drivers recheck their route (s)
+    policy: 'selfish',   // 'selfish' or 'system'
+    commute: 0.7,        // share of grid trips that are west -> east commutes
+  };
+
+  function createSim(city, params, seed = 1) {
+    const L = city.links.length;
+    const S = {
+      city, P: Object.assign({}, DEFAULTS, params), t: 0, rnd: rng(seed), seed,
+      cars: [], pending: [], nextId: 1, spawnDebt: 0,
+      q: Array.from({ length: L }, () => []),       // cars on each link, front first
+      obst: new Array(L).fill(null),                // accident wrecks: {s, until, start} per link
+      occ: new Int32Array(L),
+      obsT: Float64Array.from(city.links, l => l.t0), // what probe cars have measured
+      snaps: [], nextSnap: 0, nextObs: 0,
+      trips: [], samples: [], nextSample: 0, failed: 0,
+      ego: null, egoLog: [],
+    };
+    return S;
+  }
+
+  // ---- what the app knows
+  function appView(S) {
+    const D = S.P.delay;
+    if (D <= 0 || !S.snaps.length) return { T: S.obsT, N: S.occ };
+    let pick = S.snaps[0];
+    for (let i = S.snaps.length - 1; i >= 0; i--) if (S.snaps[i].t <= S.t - D) { pick = S.snaps[i]; break; }
+    return pick;
+  }
+
+  function costFor(S, car) {
+    const links = S.city.links;
+    if (!car.app) return l => (links[l].closed ? Infinity : links[l].t0);   // knows the map, not the traffic
+    const v = appView(S);
+    if (S.P.policy === 'system') return l => marginalCost(links[l], v.T[l], v.N[l]) + spillCost(links[l], v.N[l]);
+    return l => (links[l].closed ? Infinity : v.T[l]);
+  }
+
+  function plan(S, car, fromNode) {
+    if (fromNode === car.d) return [];
+    const r = route(S.city, fromNode, car.d, costFor(S, car), { astar: true });
+    return r.path;
+  }
+
+  function sameTail(a, ai, b) { // does route a (from index ai+1) equal b?
+    if (a.length - ai - 1 !== b.length) return false;
+    for (let k = 0; k < b.length; k++) if (a[ai + 1 + k] !== b[k]) return false;
+    return true;
+  }
+
+  // ETA (seconds from now) the app would show for this car
+  function eta(S, car) {
+    if (car.link < 0) return NaN;
+    const v = appView(S), links = S.city.links;
+    let e = Math.max(0, v.T[car.link] * (1 - car.s / links[car.link].len));
+    for (let k = car.ri + 1; k < car.route.length; k++) e += v.T[car.route[k]];
+    return e;
+  }
+
+  function replan(S, car, reason) {
+    const Lk = S.city.links[car.link];
+    const before = car.ego ? eta(S, car) : 0;
+    const tail = plan(S, car, Lk.to);
+    if (!tail) return false;
+    const changed = !sameTail(car.route, car.ri, tail);
+    car.route = [car.link].concat(tail); car.ri = 0;
+    if (changed && car.ego) {
+      car.reroutes++;
+      S.egoLog.push({ t: S.t, reason, before, after: eta(S, car) });
+    }
+    return true;
+  }
+
+  function enter(S, car, l) {
+    const Lk = S.city.links[l];
+    car.prev = car.link;
+    car.link = l; car.enterT = S.t; car.commit = false; car.blocked = 0;
+    car.exitT = S.t + linkTime(Lk, S.occ[l]);   // earliest moment it can reach the stop line
+    S.occ[l]++; S.q[l].push(car);
+    if (Lk.to === car.d) return;
+    const next = car.route[car.ri + 1];
+    if (next === undefined || S.city.links[next].closed) { if (!replan(S, car, 'road closed ahead')) car.lost = true; return; }
+    if (car.app && S.t >= car.nextReplan) {
+      car.nextReplan = S.t + S.P.replan * (0.75 + 0.5 * S.rnd());
+      replan(S, car, 'traffic update');
+    }
+  }
+
+  function leave(S, car) {
+    const l = car.link, q = S.q[l];
+    if (q[0] === car) q.shift(); else { const k = q.indexOf(car); if (k >= 0) q.splice(k, 1); }
+    S.occ[l]--;
+    const trav = S.t - car.enterT;              // a probe report: how long this link really took
+    S.obsT[l] += 0.3 * (trav - S.obsT[l]);
+  }
+
+  // ---- trips
+  function pickOD(S) {
+    const city = S.city, r = S.rnd;
+    if (city.kind === 'braess') return [city.S, city.E];
+    const W = city.W, n = city.n, id = (i, j) => j * W + i;
+    if (r() < S.P.commute) {
+      const o = id(Math.floor(r() * 3), Math.floor(r() * W));
+      const d = id(n - Math.floor(r() * 3), Math.floor(r() * W));
+      return [o, d];
+    }
+    for (;;) {
+      const o = Math.floor(r() * W * W), d = Math.floor(r() * W * W);
+      const a = city.nodes[o], b = city.nodes[d];
+      if (Math.abs(a.i - b.i) + Math.abs(a.j - b.j) >= 6) return [o, d];
+    }
+  }
+
+  function makeCar(S, o, d, opts = {}) {
+    const car = {
+      id: S.nextId++, o, d, app: opts.app !== undefined ? opts.app : S.rnd() < S.P.appShare,
+      ego: !!opts.ego, t0: S.t, route: null, ri: 0, link: -1, s: 0, v: 0, acc: 0,
+      nextReplan: S.t + S.P.replan * S.rnd(), reroutes: 0, lost: false, mode: null, modeUntil: 0, holdUntil: 0, prev: -1,
+      tm: 0.85 + 0.3 * S.rnd(), am: 0.85 + 0.3 * S.rnd(),  // driver variation (IDM)
+    };
+    const links = S.city.links;
+    const ff = route(S.city, o, d, l => (links[l].closed ? Infinity : links[l].t0), { astar: true });
+    if (!ff.path || !ff.path.length) return null;
+    car.ff = ff.cost;
+    car.route = car.app ? (route(S.city, o, d, costFor(S, car), { astar: true }).path || ff.path) : ff.path;
+    if (car.ego) S.egoLog.push({ t: S.t, reason: 'trip planned', before: NaN, after: NaN });
+    return car;
+  }
+
+  function tryDepart(S, car) {
+    const l = car.route[0];
+    if (S.city.links[l].closed) { const p = plan(S, car, car.o); if (!p || !p.length) return false; car.route = p; }
+    const first = car.route[0];
+    if (S.P.engine === 'idm') {
+      const q = S.q[first];
+      if (q.length && q[q.length - 1].s < C.CAR_LEN + 4) return false; // no room yet
+      car.v = Math.min(5, S.city.links[first].vFree);
+    } else if (S.occ[first] >= S.city.links[first].store) return false;
+    car.s = 0; car.ri = 0; car.t0dep = S.t;
+    S.cars.push(car);
+    enter(S, car, first);
+    if (car.ego) S.ego = car;
+    return true;
+  }
+
+  function finish(S, car) {
+    leave(S, car);
+    car.done = true;
+    const rec = { t: S.t, dur: S.t - car.t0, ff: car.ff, app: car.app, ego: car.ego };
+    S.trips.push(rec);
+    if (S.trips.length > 20000) S.trips.splice(0, 5000);
+    if (car.ego) { car.arrived = S.t; S.egoLog.push({ t: S.t, reason: 'arrived', before: NaN, after: NaN }); }
+  }
+
+  function spawnStep(S, dt) {
+    // departures waiting for room on their first link
+    for (let k = S.pending.length - 1; k >= 0; k--) if (tryDepart(S, S.pending[k])) S.pending.splice(k, 1);
+    if (S.P.rate > 0) S.spawnDebt += S.P.rate * dt;
+    else {
+      const deficit = S.P.cars - S.cars.length - S.pending.length;
+      if (deficit <= 0) { S.spawnDebt = 0; return; }
+      S.spawnDebt = Math.min(deficit, S.spawnDebt + Math.max(1, S.P.cars / 60) * dt);
+    }
+    while (S.spawnDebt >= 1) {
+      S.spawnDebt -= 1;
+      const [o, d] = pickOD(S);
+      const car = makeCar(S, o, d);
+      if (!car) continue;
+      if (!tryDepart(S, car)) S.pending.push(car);
+    }
+  }
+
+  // ---- engine A: road-load queue model (mesoscopic, in the style of MATSim's queue simulation).
+  // A car crosses a link in its free-flow time, then joins the queue at the stop line. The queue
+  // drains at the link's flow capacity (lanes x saturation flow x green share), and only into a
+  // next link that has room. Full links make queues spill back upstream, like real streets.
+  function stepMeso(S, dt) {
+    const links = S.city.links, q = S.q;
+    if (!S.credit) S.credit = new Float64Array(links.length);
+    for (let l = 0; l < links.length; l++) {
+      const ql = q[l]; if (!ql.length) { S.credit[l] = 0; continue; }
+      const Lk = links[l], Q = flowCap(Lk);
+      if (Q < Infinity) S.credit[l] = Math.min(S.credit[l] + Q * dt, Math.max(1, Q * dt));
+      while (ql.length) {
+        const car = ql[0];
+        if (car.exitT > S.t) break;
+        if (Q < Infinity && S.credit[l] < 1) break;
+        if (Lk.to === car.d) { if (Q < Infinity) S.credit[l]--; finish(S, car); continue; }
+        let next = car.route[car.ri + 1];
+        if (next === undefined || links[next].closed) {
+          if (!replan(S, car, 'road closed ahead')) car.lost = true;
+          next = car.route[car.ri + 1];
+        }
+        if (next === undefined || car.lost) break;
+        if (S.occ[next] >= links[next].store) {                 // no room downstream: wait
+          if (!car.blocked) car.blocked = S.t;
+          if (S.t - car.blocked < C.STUCK) break;
+        }
+        if (Q < Infinity) S.credit[l]--;
+        leave(S, car); car.ri++; enter(S, car, next);
+      }
+    }
+    // positions for drawing: drive along at free speed, but stop behind the queue
+    for (let l = 0; l < links.length; l++) {
+      const ql = q[l]; if (!ql.length) continue;
+      const Lk = links[l], gapPer = C.JAM / (Lk.lanes || 1);
+      for (let k = 0; k < ql.length; k++) {
+        const car = ql[k], span = Math.max(0.1, car.exitT - car.enterT);
+        const free = Math.min(1, (S.t - car.enterT) / span) * Lk.len;
+        const lim = Lk.store < Infinity ? Lk.len - k * gapPer : Infinity;
+        const s = Math.max(0, Math.min(free, lim));
+        car.v = s < free - 0.5 || s >= Lk.len - 0.01 && S.t > car.exitT + 1 ? 0 : Lk.len / span;
+        car.s = s;
+      }
+    }
+  }
+
+  // ---- engine B: car-following (Intelligent Driver Model) with fixed-time traffic signals
+  const IDM = { T: 1.4, s0: 2, a: 1.5, b: 2.0 };
+  function idmAcc(car, v0, gap, dv) {
+    const a = IDM.a * car.am, T = IDM.T * car.tm, v = car.v;
+    const sStar = IDM.s0 + Math.max(0, v * T + v * dv / (2 * Math.sqrt(a * IDM.b)));
+    let acc = a * (1 - Math.pow(v / v0, 4));
+    if (gap < Infinity) acc -= a * Math.pow(sStar / Math.max(gap, 0.1), 2);
+    return Math.max(acc, -9);
+  }
+  function isGreen(S, node, dir) {
+    if (!S.city.signals) return true;
+    const ph = (((S.t - node.off) % C.CYCLE) + C.CYCLE) % C.CYCLE;
+    const ew = ph < node.gEW * C.CYCLE;
+    return dir === 'EW' ? ew : !ew;
+  }
+
+  // Amber shows for the last 3 s of a green. Cars still treat amber as green and stop only on red.
+  function signalState(S, node, dir) {
+    if (!S.city.signals) return 'G';
+    const ph = (((S.t - node.off) % C.CYCLE) + C.CYCLE) % C.CYCLE, split = node.gEW * C.CYCLE;
+    if (dir === 'EW') return ph < split - 3 ? 'G' : ph < split ? 'Y' : 'R';
+    return ph < split ? 'R' : ph < C.CYCLE - 3 ? 'G' : 'Y';
+  }
+
+  function stepIDM(S, dt) {
+    const links = S.city.links, nodes = S.city.nodes, q = S.q, L0 = C.CAR_LEN;
+    // 1. accelerations from the current state
+    for (let l = 0; l < links.length; l++) {
+      const ql = q[l]; if (!ql.length) continue;
+      const Lk = links[l], v0 = Lk.incident ? Lk.vFree * C.INC_SPEED : Lk.vFree, ob = S.obst[l];
+      for (let k = 0; k < ql.length; k++) {
+        const car = ql[k];
+        let gap = Infinity, dv = 0;
+        const lim = (g, v) => { if (g < gap) { gap = g; dv = v; } };
+        if (k > 0) { const ld = ql[k - 1]; lim(ld.s - car.s - L0, car.v - ld.v); }
+        if (ob && ob.s > car.s) lim(ob.s - car.s - L0, car.v);          // a wreck ahead on this link
+        if (k === 0 && Lk.to !== car.d) {
+          const D = Lk.len - car.s, Ds = D - C.SB;                       // to the intersection / to the stop line
+          let nl = car.route[car.ri + 1];
+          if (nl !== undefined && links[nl].closed && S.t >= (car.replanAt || 0)) {
+            car.replanAt = S.t + 2;                                      // road closed ahead: look for another way now
+            if (!replan(S, car, 'road closed ahead')) car.lost = true;
+            nl = car.route[car.ri + 1];
+          }
+          const green = isGreen(S, nodes[Lk.to], Lk.dir);
+          if (!green && !car.commit && Ds > (car.v * car.v) / 12 + 0.3) lim(Math.max(Ds, 0.1), car.v);
+          else {
+            if (!green) car.commit = true;                               // too close to stop: go through
+            if (nl === undefined || car.lost || links[nl].closed) lim(Math.max(Ds, 0.1), car.v);
+            else {
+              const nq = q[nl], on = S.obst[nl];
+              let lastS = Infinity, lv = 0;
+              if (nq.length) { const last = nq[nq.length - 1]; lastS = last.s; lv = last.v; }
+              if (on && on.s < lastS) { lastS = on.s; lv = 0; }
+              if (lastS < Infinity) lim(D + lastS - L0, car.v - lv);
+            }
+          }
+        }
+        let acc = idmAcc(car, (car.mode === 'slow' ? Math.min(v0, C.SLOW_V) : v0) * (car.vmul || 1), gap, dv);
+        if (car.mode === 'stall' || car.holdUntil > S.t) acc = car.v > 0.05 ? -6 : 0;   // a brake tap, or a car that has stopped
+        car.acc = acc;
+      }
+    }
+    // 2. move, front to back, never closer than 0.3 m to the car or wreck ahead
+    const cross = [];
+    for (let l = 0; l < links.length; l++) {
+      const ql = q[l]; if (!ql.length) continue;
+      const ob = S.obst[l];
+      for (let k = 0; k < ql.length; k++) {
+        const car = ql[k], s0 = car.s;
+        const vNew = Math.max(0, car.v + car.acc * dt);
+        car.s += (car.v + vNew) * 0.5 * dt; car.v = vNew;
+        if (k > 0) {
+          const ld = ql[k - 1], maxS = ld.s - L0 - 0.3;
+          if (car.s > maxS) { car.s = maxS; car.v = Math.min(car.v, ld.v); }
+        } else if (car.s >= links[l].len) cross.push(car);
+        if (ob && s0 < ob.s) { const maxS = ob.s - L0 - 0.3; if (car.s > maxS) { car.s = maxS; car.v = 0; } }
+      }
+    }
+    // 3. hand cars over to their next link
+    for (const car of cross) {
+      const Lk = links[car.link];
+      if (Lk.to === car.d) { finish(S, car); continue; }
+      let nl = car.route[car.ri + 1];
+      if (nl === undefined || links[nl].closed) {
+        if (!replan(S, car, 'road closed ahead')) car.lost = true;
+        nl = car.route[car.ri + 1];
+      }
+      const stay = () => { car.s = Lk.len - 0.01; car.v = 0; };
+      if (nl === undefined || car.lost) { stay(); continue; }
+      let s2 = car.s - Lk.len;
+      const nq = q[nl], on = S.obst[nl];
+      let lastS = Infinity;
+      if (nq.length) lastS = nq[nq.length - 1].s;
+      if (on && on.s < lastS) lastS = on.s;
+      if (lastS < Infinity) { const maxS = lastS - L0 - 0.3; if (s2 > maxS) s2 = maxS; }
+      if (s2 < 0) { stay(); continue; }
+      leave(S, car); car.ri++; car.s = s2; enter(S, car, nl);
+    }
+  }
+
+  // ---- the app's data feed
+  function observe(S) {
+    const links = S.city.links;
+    for (let l = 0; l < links.length; l++) {
+      const ql = S.q[l], Lk = links[l], ob = S.obst[l];
+      if (ob && S.t >= ob.until) S.obst[l] = null;
+      if (ql.length) {
+        let dwell = 0;
+        for (const c of ql) dwell = Math.max(dwell, S.t - c.enterT);   // cars stuck behind a wreck count too
+        if (dwell > S.obsT[l]) S.obsT[l] = dwell;
+        // live phone speeds: a car joining now waits for everyone ahead to get through the signal
+        if (Lk.fn === 'queue') {
+          const Q = S.P.engine === 'idm' ? flowCap(Lk) / Lk.lanes : flowCap(Lk); // IDM links are one lane
+          const live = freeTime(Lk) + ql.length / Q;
+          S.obsT[l] += 0.5 * (live - S.obsT[l]);
+        }
+      } else {
+        S.obsT[l] += 0.05 * (links[l].t0 - S.obsT[l]); // no reports: drift back to the usual time
+      }
+    }
+    for (const c of S.cars) if (c.mode && S.t >= c.modeUntil) { c.mode = null; c.crashed = false; }
+  }
+
+  function sample(S) {
+    let onLoc = 0, onAll = 0, stopped = 0;
+    const links = S.city.links;
+    for (const car of S.cars) {
+      if (car.done) continue;
+      onAll++; if (links[car.link].type === 'loc') onLoc++;
+      if (car.v < 2.2) stopped++;
+    }
+    const W = 120, recent = [];
+    for (let k = S.trips.length - 1; k >= 0 && S.trips[k].t > S.t - W; k--) recent.push(S.trips[k]);
+    const avg = a => (a.length ? a.reduce((x, r) => x + r.dur, 0) / a.length : NaN);
+    const app = recent.filter(r => r.app), non = recent.filter(r => !r.app);
+    const ratio = recent.length ? recent.reduce((x, r) => x + r.dur / r.ff, 0) / recent.length : NaN;
+    const smp = {
+      t: S.t, active: onAll, localShare: onAll ? onLoc / onAll : 0, stopped: onAll ? stopped / onAll : 0,
+      avg: avg(recent), avgApp: avg(app), avgNon: avg(non), ratio, n: recent.length,
+    };
+    S.samples.push(smp);
+    if (S.samples.length > 720) S.samples.shift();
+    return smp;
+  }
+
+  function step(S, dt) {
+    spawnStep(S, dt);
+    if (S.P.engine === 'idm') stepIDM(S, dt); else stepMeso(S, dt);
+    if (S.cars.some(c => c.done)) S.cars = S.cars.filter(c => !c.done);
+    S.t += dt;
+    if (S.t >= S.nextObs) { observe(S); S.nextObs = S.t + 1; }
+    if (S.t >= S.nextSnap) {
+      S.snaps.push({ t: S.t, T: Float64Array.from(S.obsT), N: Float32Array.from(S.occ) });
+      if (S.snaps.length > C.SNAPS) S.snaps.shift();
+      S.nextSnap = S.t + C.SNAP;
+    }
+    if (S.t >= S.nextSample) { sample(S); S.nextSample = S.t + 5; }
+  }
+  const DT = { meso: 0.25, idm: 0.1 };
+  function advance(S, seconds) {
+    const dt = DT[S.P.engine];
+    for (let k = Math.round(seconds / dt); k > 0; k--) step(S, dt);
+  }
+
+  // ---- interactions
+  function setClosed(S, l, closed) { S.city.links[l].closed = closed; }
+  function setIncident(S, l, on) { S.city.links[l].incident = on; }
+
+  // Close (or reopen) a street in both directions; drivers whose route uses it look for another way at once.
+  function blockStreet(S, l, on) {
+    const links = S.city.links, ids = [l]; if (links[l].rev >= 0) ids.push(links[l].rev);
+    for (const id of ids) links[id].closed = on;
+    if (on) for (const car of S.cars) {
+      if (car.done || car.link < 0 || ids.includes(car.link)) continue;
+      if (ids.some(id => car.route.indexOf(id, car.ri + 1) > car.ri)) {
+        if (!replan(S, car, 'road closed ahead')) car.lost = true; else car.lost = false;
+      }
+    }
+  }
+  // A brake tap: the car stops hard and holds for `secs`, then drives off. This is how a phantom jam starts.
+  function tapBrake(S, car, secs) { car.holdUntil = S.t + secs; }
+  // 'slow' (crawls at about 9 mph) or 'stall' (stops where it is); null to clear. secs: how long, Infinity = until cleared.
+  function setCarMode(S, car, mode, secs = Infinity) { car.mode = mode; car.modeUntil = S.t + secs; car.crashed = false; }
+  // An accident at distance s along link l. A car already there becomes the wreck; otherwise a wreck is placed.
+  function addAccident(S, l, s, secs) {
+    const Lk = S.city.links[l], pos = Math.max(25, Math.min(Lk.len - 35, s));
+    for (const c of S.q[l]) {
+      if (c.s > pos - C.CAR_LEN - 1 && c.s < pos + C.CAR_LEN + 1) { c.mode = 'stall'; c.modeUntil = S.t + secs; c.crashed = true; return { kind: 'car', car: c }; }
+    }
+    S.obst[l] = { s: pos, start: S.t, until: S.t + secs };
+    return { kind: 'wreck' };
+  }
+  function clearEdits(S) {
+    for (const L of S.city.links) { L.closed = false; L.incident = false; }
+    S.obst.fill(null);
+    for (const c of S.cars) { c.mode = null; c.holdUntil = 0; c.crashed = false; }
+  }
+  function addEgo(S, o, d) {
+    S.egoLog = [];
+    const car = makeCar(S, o, d, { app: true, ego: true });
+    if (!car) return null;
+    car.nextReplan = 0;
+    if (!tryDepart(S, car)) S.pending.push(car);
+    S.ego = car;
+    return car;
+  }
+
+  // Change where the ego car is going. Returns false if no route exists.
+  function setEgoDestination(S, d) {
+    const car = S.ego; if (!car || car.arrived) return false;
+    const old = car.d; car.d = d;
+    if (car.link < 0) {                                           // not on the road yet: plan from the origin
+      const r = route(S.city, car.o, d, costFor(S, car), { astar: true });
+      if (!r.path) { car.d = old; return false; }
+      car.route = r.path; car.ri = 0; return true;
+    }
+    if (S.city.links[car.link].to === d) { car.route = [car.link]; car.ri = 0; return true; }
+    if (!replan(S, car, 'new destination')) { car.d = old; return false; }
+    car.reroutes = Math.max(0, car.reroutes - 1);
+    return true;
+  }
+
+  return {
+    setEgoDestination, C, rng, Heap, buildGrid, buildBraess, linkTime, freeTime, flowCap, marginalCost, route, heuristic,
+    createSim, step, advance, appView, eta, sample, setClosed, setIncident, addEgo, isGreen, signalState,
+    blockStreet, tapBrake, setCarMode, addAccident, clearEdits, DEFAULTS,
+  };
+})();
+
+
+</script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const radio = name => document.querySelector(`input[name="${name}"]:checked`).value;
+const fmt = s => { if (!(s >= 0) || !isFinite(s)) return '–'; s = Math.round(s); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const TAU = Math.PI * 2;
+const wrapA = a => { while (a > Math.PI) a -= TAU; while (a < -Math.PI) a += TAU; return a; };
+
+// ------------------------------------------------------------ the world
+const SB = Nav.C.SB, LANE = 2.0, HW = { art: 5.5, loc: 4.5 }, CAR_L = Nav.C.CAR_LEN, N = Nav.C.N, BLOCK = Nav.C.BLOCK;
+let S = null, city = null, geo = null, segs = null;
+
+function buildWorld() {
+  city = S.city;
+  geo = city.links.map(L => {
+    const A = city.nodes[L.from], B = city.nodes[L.to], dx = (B.x - A.x) / L.len, dy = (B.y - A.y) / L.len;
+    return { l: L.id, ax: A.x, ay: A.y, bx: B.x, by: B.y, dx, dy, rx: -dy, ry: dx, len: L.len, h: Math.atan2(dy, dx), art: L.type === 'art', dir: L.dir, hw: HW[L.type] };
+  });
+  segs = city.links.filter(L => L.from < L.to).map(L => ({ l: L.id, g: geo[L.id] }));
+}
+const ord = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
+const streetName = l => { const L = city.links[l], A = city.nodes[L.from]; return L.dir === 'EW' ? ord(A.j + 1) + ' St' : 'Ave ' + String.fromCharCode(65 + A.i); };
+
+// Cars are placed on a lane centre line. Within SB metres of an intersection the path bends along a curve that joins the
+// lane it came from to the lane it is going to, so cars turn instead of jumping.
+const curves = new Map();
+const lanePt = (g, s) => [g.ax + g.dx * s + g.rx * LANE, g.ay + g.dy * s + g.ry * LANE];
+function curveFor(pg, g) {
+  const key = pg.l * 2048 + g.l; let c = curves.get(key); if (c) return c;
+  const p0 = lanePt(pg, pg.len - SB), p2 = lanePt(g, SB), dot = pg.dx * g.dx + pg.dy * g.dy;
+  let cx = (p0[0] + p2[0]) / 2, cy = (p0[1] + p2[1]) / 2;
+  if (Math.abs(dot) < 0.1) { const k = (p2[0] - p0[0]) * pg.dx + (p2[1] - p0[1]) * pg.dy; cx = p0[0] + pg.dx * k; cy = p0[1] + pg.dy * k; }
+  c = { p0x: p0[0], p0y: p0[1], cx, cy, p2x: p2[0], p2y: p2[1], ok: dot > -0.9 };
+  curves.set(key, c); return c;
+}
+function poseOn(g, s, pg, ng) {
+  let cv = null, t = 0;
+  if (ng && s > g.len - SB) { cv = curveFor(g, ng); t = (s - (g.len - SB)) / (2 * SB); }
+  else if (pg && s < SB) { cv = curveFor(pg, g); t = 0.5 + s / (2 * SB); }
+  if (!cv || !cv.ok) { const p = lanePt(g, s); return [p[0], p[1], g.h]; }
+  const u = 1 - t;
+  const x = u * u * cv.p0x + 2 * u * t * cv.cx + t * t * cv.p2x, y = u * u * cv.p0y + 2 * u * t * cv.cy + t * t * cv.p2y;
+  const tx = 2 * u * (cv.cx - cv.p0x) + 2 * t * (cv.p2x - cv.cx), ty = 2 * u * (cv.cy - cv.p0y) + 2 * t * (cv.p2y - cv.cy);
+  return [x, y, Math.atan2(ty, tx)];
+}
+function carPose(car, lag) {
+  const g = geo[car.link], s = Math.min(g.len - 0.01, car.s + car.v * lag);
+  const nl = car.route[car.ri + 1];
+  return poseOn(g, s, car.prev >= 0 ? geo[car.prev] : null, nl !== undefined ? geo[nl] : null);
+}
+// points along the ego car's route, from its position forward `ahead` metres
+function routePoints(car, lag, ahead, step) {
+  const pts = []; let dist = 0, ri = car.ri, s = Math.min(geo[car.link].len - 0.01, car.s + car.v * lag);
+  while (ri < car.route.length && dist < ahead) {
+    const g = geo[car.route[ri]], pg = ri === car.ri ? (car.prev >= 0 ? geo[car.prev] : null) : geo[car.route[ri - 1]];
+    const ng = car.route[ri + 1] !== undefined ? geo[car.route[ri + 1]] : null;
+    for (; s < g.len && dist < ahead; s += step, dist += step) pts.push(poseOn(g, s, pg, ng));
+    s -= g.len; ri++;
+  }
+  return pts;
+}
+
+// ------------------------------------------------------------ palettes (day and night)
+const PAL = {
+  day: { sky0: [138, 186, 236], sky1: [232, 241, 250], land: [224, 221, 210], block: [208, 204, 193], park: [172, 206, 148],
+    road: [84, 88, 96], mark: [246, 243, 232], yel: [236, 196, 58], bld: [[228, 220, 206], [210, 203, 190], [198, 172, 152], [186, 193, 202], [216, 208, 178]],
+    ovRoad: [255, 255, 255], ovArt: [253, 236, 178], ovEdge: [196, 192, 180], ovLand: [233, 231, 222], ovBlock: [221, 218, 207], ovPark: [196, 220, 176], text: [28, 32, 40], sun: 1 },
+  night: { sky0: [10, 16, 30], sky1: [38, 52, 78], land: [26, 31, 41], block: [36, 42, 54], park: [32, 56, 46],
+    road: [52, 57, 67], mark: [176, 176, 166], yel: [190, 156, 52], bld: [[58, 68, 86], [50, 58, 76], [70, 62, 72], [46, 56, 70], [62, 70, 82]],
+    ovRoad: [62, 69, 82], ovArt: [92, 86, 66], ovEdge: [28, 33, 43], ovLand: [24, 29, 38], ovBlock: [34, 40, 52], ovPark: [30, 52, 44], text: [226, 230, 238], sun: 0.55 },
+};
+let P = PAL.day, dark = false;
+const rgb = (c, k = 1) => `rgb(${Math.min(255, c[0] * k) | 0},${Math.min(255, c[1] * k) | 0},${Math.min(255, c[2] * k) | 0})`;
+const rgba = (c, a) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
+function detectTheme() {
+  const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(getComputedStyle(document.body).backgroundColor);
+  dark = m ? (0.299 * m[1] + 0.587 * m[2] + 0.114 * m[3]) < 128 : false; P = dark ? PAL.night : PAL.day;
+}
+const hash = (i, j, k = 0) => { const x = Math.sin(i * 127.1 + j * 311.7 + k * 74.7) * 43758.5453; return x - Math.floor(x); };
+
+function fit(cv) {
+  const r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1;
+  const w = Math.max(1, Math.round(r.width * d)), h = Math.max(1, Math.round(r.height * d));
+  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+  const c = cv.getContext('2d'); c.setTransform(d, 0, 0, d, 0, 0);
+  return { c, w: r.width, h: r.height };
+}
+
+// ------------------------------------------------------------ the 3D camera (a perspective view of the flat city)
+const cam = { x: 0, y: 0, h: 0, cf: 1, sf: 0, H: 12.5, th: 0.42, ct: Math.cos(0.42), st: Math.sin(0.42), F: 500, cx: 270, cy: 360 };
+const NEAR = 0.5;
+function toCam(x, y, z) {
+  const dx = x - cam.x, dy = y - cam.y, fwd = dx * cam.cf + dy * cam.sf, side = -dx * cam.sf + dy * cam.cf, up = z - cam.H;
+  return [side, up * cam.ct + fwd * cam.st, fwd * cam.ct - up * cam.st];
+}
+function clipNear(pts) {
+  const out = [];
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i], b = pts[(i + 1) % pts.length], ia = a[2] > NEAR, ib = b[2] > NEAR;
+    if (ia) out.push(a);
+    if (ia !== ib) { const t = (NEAR - a[2]) / (b[2] - a[2]); out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, NEAR]); }
+  }
+  return out;
+}
+function fillPoly(c, world, fill, seam) {
+  const cp = clipNear(world.map(p => toCam(p[0], p[1], p[2])));
+  if (cp.length < 3) return;
+  c.beginPath();
+  for (let i = 0; i < cp.length; i++) {
+    const x = cam.cx + cam.F * cp[i][0] / cp[i][2], y = cam.cy - cam.F * cp[i][1] / cp[i][2];
+    if (i) c.lineTo(x, y); else c.moveTo(x, y);
+  }
+  c.closePath(); c.fillStyle = fill; c.fill();
+  if (seam) { c.strokeStyle = fill; c.lineWidth = 0.8; c.stroke(); }
+}
+const proj = (x, y, z) => { const p = toCam(x, y, z); return p[2] > NEAR ? [cam.cx + cam.F * p[0] / p[2], cam.cy - cam.F * p[1] / p[2], p[2]] : null; };
+const SUN = (() => { const v = [-0.45, -0.35, 0.82], n = Math.hypot(...v); return v.map(a => a / n); })();
+
+// a box with a heading; colours given per face group
+function boxFaces(x, y, hd, L, W, z0, z1) {
+  const cf = Math.cos(hd), sf = Math.sin(hd), hl = L / 2, hw = W / 2;
+  const Q = (a, b, z) => [x + cf * a - sf * b, y + sf * a + cf * b, z];
+  const c = [Q(-hl, -hw, z0), Q(hl, -hw, z0), Q(hl, hw, z0), Q(-hl, hw, z0), Q(-hl, -hw, z1), Q(hl, -hw, z1), Q(hl, hw, z1), Q(-hl, hw, z1)];
+  const f = [cf, sf, 0], r = [-sf, cf, 0];
+  return [
+    { k: 'top', v: [c[4], c[5], c[6], c[7]], n: [0, 0, 1], m: [x, y, z1] },
+    { k: 'front', v: [c[1], c[2], c[6], c[5]], n: f, m: [x + cf * hl, y + sf * hl, (z0 + z1) / 2] },
+    { k: 'rear', v: [c[0], c[3], c[7], c[4]], n: [-f[0], -f[1], 0], m: [x - cf * hl, y - sf * hl, (z0 + z1) / 2] },
+    { k: 'left', v: [c[0], c[1], c[5], c[4]], n: [-r[0], -r[1], 0], m: [x - r[0] * hw, y - r[1] * hw, (z0 + z1) / 2] },
+    { k: 'right', v: [c[3], c[2], c[6], c[7]], n: r, m: [x + r[0] * hw, y + r[1] * hw, (z0 + z1) / 2] },
+  ];
+}
+function drawBox(c, faces, col) {
+  for (const f of faces) {
+    if (f.n[0] * (cam.x - f.m[0]) + f.n[1] * (cam.y - f.m[1]) + f.n[2] * (cam.H - f.m[2]) <= 0) continue;
+    const lit = clamp(0.62 + 0.45 * (f.n[0] * SUN[0] + f.n[1] * SUN[1] + f.n[2] * SUN[2]), 0.45, 1.12) * P.sun;
+    const base = typeof col === 'function' ? col(f.k) : col;
+    fillPoly(c, f.v, rgb(base, f.k === 'top' ? Math.max(lit, 0.9 * P.sun) : lit), true);
+  }
+}
+
+// ------------------------------------------------------------ chase view
+const CAR_COLORS = [[192, 57, 43], [44, 111, 187], [236, 236, 232], [44, 44, 48], [127, 140, 141], [227, 178, 60], [47, 158, 107], [142, 68, 173], [214, 120, 60]];
+const EGO_COL = [20, 100, 255];
+const chase = { hc: null, last: null, toast: null, toastT: 0, lastLog: 0 };
+
+function drawCar(c, x, y, hd, car, now, opts = {}) {
+  const col = opts.color || (car.ego ? EGO_COL : CAR_COLORS[car.id % CAR_COLORS.length]);
+  const braking = car.acc < -0.6 || (car.v < 0.4 && car.acc <= 0) || opts.brake;
+  // shadow
+  fillPoly(c, boxFaces(x, y, hd, CAR_L + 0.8, 2.3, 0.02, 0.02)[0].v, 'rgba(0,0,0,0.25)', false);
+  const body = boxFaces(x, y, hd, CAR_L, 1.9, 0.32, 1.12);
+  drawBox(c, body, k => k === 'top' ? col : col);
+  const cab = boxFaces(x - Math.cos(hd) * 0.25, y - Math.sin(hd) * 0.25, hd, 2.5, 1.7, 1.12, 1.7);
+  drawBox(c, cab, k => k === 'top' ? col : [34, 46, 60]);
+  // lights on the rear (and front) faces
+  const cf = Math.cos(hd), sf = Math.sin(hd), hl = CAR_L / 2;
+  const lamp = (a, b, z, w, h2, color) => {
+    const px = x + cf * a - sf * b, py = y + sf * a + cf * b, face = a > 0 ? 1 : -1;
+    const vis = face * (cf * (cam.x - px) + sf * (cam.y - py));
+    if (vis <= 0) return;
+    const p = proj(px, py, z); if (!p) return;
+    const k = cam.F / p[2];
+    c.fillStyle = color; c.fillRect(p[0] - w * k / 2, p[1] - h2 * k / 2, w * k, h2 * k);
+  };
+  const rearOn = braking ? 'rgb(255,40,30)' : 'rgb(120,20,20)';
+  lamp(-hl - 0.02, -0.7, 0.78, 0.5, 0.22, rearOn); lamp(-hl - 0.02, 0.7, 0.78, 0.5, 0.22, rearOn);
+  lamp(hl + 0.02, -0.7, 0.78, 0.45, 0.2, dark ? 'rgb(255,250,200)' : 'rgb(240,238,225)'); lamp(hl + 0.02, 0.7, 0.78, 0.45, 0.2, dark ? 'rgb(255,250,200)' : 'rgb(240,238,225)');
+  if (braking && dark) { const p = proj(x - cf * (hl + 1.5), y - sf * (hl + 1.5), 0.6); if (p) { c.fillStyle = 'rgba(255,40,30,0.18)'; c.beginPath(); c.arc(p[0], p[1], 2.6 * cam.F / p[2], 0, TAU); c.fill(); } }
+  // hazard lights flash on stalled, crashed and slow cars
+  if ((car.mode || opts.hazard) && Math.floor(now / 450) % 2 === 0) {
+    for (const [a, b] of [[-hl, -0.9], [-hl, 0.9], [hl, -0.9], [hl, 0.9]]) {
+      const p = proj(x + cf * a - sf * b, y + sf * a + cf * b, 0.9); if (!p) continue;
+      c.fillStyle = 'rgb(255,170,20)'; c.beginPath(); c.arc(p[0], p[1], Math.max(1.5, 0.28 * cam.F / p[2]), 0, TAU); c.fill();
+    }
+  }
+}
+
+function drawSignal(c, node, g, now) {
+  // a signal head on the far right corner of the approach, facing the oncoming traffic
+  const px = node.x + g.dx * (SB - 2) + g.rx * (g.hw + 1.1), py = node.y + g.dy * (SB - 2) + g.ry * (g.hw + 1.1);
+  const st = Nav.signalState(S, node, g.dir);
+  const pole = boxFaces(px, py, g.h, 0.3, 0.3, 0, 4.2); drawBox(c, pole, [70, 74, 80]);
+  const head = boxFaces(px, py, g.h, 0.5, 0.7, 4.2, 5.7); drawBox(c, head, [28, 30, 34]);
+  const face = -1;                                              // lamps face back toward the approaching cars
+  if (face * (g.dx * (cam.x - px) + g.dy * (cam.y - py)) <= 0) return;
+  const lamps = [['R', 5.35, [255, 50, 40]], ['Y', 4.95, [255, 190, 40]], ['G', 4.55, [60, 220, 110]]];
+  for (const [k, z, col] of lamps) {
+    const p = proj(px - g.dx * 0.27, py - g.dy * 0.27, z); if (!p) continue;
+    const r = Math.max(1.2, 0.2 * cam.F / p[2]), on = k === st;
+    c.fillStyle = on ? rgb(col) : rgb(col, 0.22);
+    c.beginPath(); c.arc(p[0], p[1], r, 0, TAU); c.fill();
+    if (on) { c.fillStyle = rgba(col, 0.28); c.beginPath(); c.arc(p[0], p[1], r * 2.6, 0, TAU); c.fill(); }
+  }
+}
+
+function drawBarricade(c, x, y, hd) {
+  const bar = boxFaces(x, y, hd + Math.PI / 2, 9, 0.4, 0.5, 1.3);
+  drawBox(c, bar, k => k === 'top' ? [240, 240, 240] : [226, 60, 40]);
+  for (const o of [-4, 4]) drawBox(c, boxFaces(x + Math.cos(hd + Math.PI / 2) * o, y + Math.sin(hd + Math.PI / 2) * o, hd, 0.4, 0.4, 0, 1.3), [240, 240, 240]);
+}
+
+function drawWreck(c, x, y, hd, now) {
+  const cf = Math.cos(hd), sf = Math.sin(hd);
+  drawCar(c, x - cf * 2.2, y - sf * 2.2 + 0.3, hd + 0.35, { id: 3, acc: 0, v: 0, ego: false, mode: 'stall' }, now, { color: [150, 45, 40], hazard: true, brake: false });
+  drawCar(c, x + cf * 2.4 + sf * 0.5, y + sf * 2.4 - cf * 0.5, hd - 0.55, { id: 4, acc: 0, v: 0, ego: false, mode: 'stall' }, now, { color: [60, 88, 130], hazard: true });
+  const flash = Math.floor(now / 250) % 2;
+  const p = proj(x, y, 2.6);
+  if (p) { const k = cam.F / p[2]; c.fillStyle = flash ? 'rgba(255,60,50,0.9)' : 'rgba(70,120,255,0.9)'; c.beginPath(); c.arc(p[0], p[1], Math.max(2, 0.45 * k), 0, TAU); c.fill(); c.fillStyle = flash ? 'rgba(255,60,50,0.22)' : 'rgba(70,120,255,0.22)'; c.beginPath(); c.arc(p[0], p[1], Math.max(4, 2.2 * k), 0, TAU); c.fill(); }
+}
+
+function drawChase(now, dt) {
+  const cv = $('ch'), { c, w, h } = fit(cv);
+  const ego = S.ego, lag = S.lag || 0;
+  // ---- pose of the camera
+  let pose = chase.last || [city.nodes[ego.o].x, city.nodes[ego.o].y, 0];
+  if (ego && !ego.arrived && ego.link >= 0) { pose = carPose(ego, lag); chase.last = pose; }
+  if (chase.hc === null) chase.hc = pose[2];
+  chase.hc += wrapA(pose[2] - chase.hc) * (1 - Math.exp(-dt * 4.5));
+  cam.h = chase.hc; cam.cf = Math.cos(cam.h); cam.sf = Math.sin(cam.h);
+  const BACK = 21; cam.x = pose[0] - cam.cf * BACK; cam.y = pose[1] - cam.sf * BACK;
+  cam.F = w * 0.92; cam.cx = w / 2; cam.cy = h * 0.66;
+  const horizon = cam.cy - cam.F * Math.tan(cam.th);
+
+  // ---- sky and ground
+  const sky = c.createLinearGradient(0, 0, 0, Math.max(horizon, 40));
+  sky.addColorStop(0, rgb(P.sky0)); sky.addColorStop(1, rgb(P.sky1));
+  c.fillStyle = sky; c.fillRect(0, 0, w, h);
+  c.fillStyle = rgb(P.land); c.fillRect(0, Math.max(0, horizon), w, h);
+
+  const R = 340, near = (x, y, r) => Math.hypot(x - cam.x - cam.cf * 90, y - cam.y - cam.sf * 90) < r;
+  const ci = Math.round(pose[0] / BLOCK), cj = Math.round(pose[1] / BLOCK);
+  const I0 = clamp(ci - 3, 0, N), I1 = clamp(ci + 3, 0, N), J0 = clamp(cj - 3, 0, N), J1 = clamp(cj + 3, 0, N);
+
+  // blocks: sidewalk slab, then park or buildings
+  const objs = [];
+  for (let j = J0; j < Math.min(J1, N - 1) + 1; j++) for (let i = I0; i < Math.min(I1, N - 1) + 1; i++) {
+    if (i >= N || j >= N) continue;
+    const x0 = i * BLOCK + HW.art, y0 = j * BLOCK + HW.art, x1 = (i + 1) * BLOCK - HW.art, y1 = (j + 1) * BLOCK - HW.art;
+    const mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
+    if (!near(mx, my, R)) continue;
+    const T = 4;                                                          // slab tiles keep the flat polygons small
+    for (let a = 0; a < T; a++) for (let b = 0; b < T; b++) {
+      const ax = x0 + (x1 - x0) * a / T, bx = x0 + (x1 - x0) * (a + 1) / T, ay = y0 + (y1 - y0) * b / T, by = y0 + (y1 - y0) * (b + 1) / T;
+      fillPoly(c, [[ax, ay, 0], [bx, ay, 0], [bx, by, 0], [ax, by, 0]], rgb(P.block), true);
+    }
+    const hp = hash(i, j);
+    if (hp < 0.16) {                                                      // park
+      fillPoly(c, [[x0 + 8, y0 + 8, 0.02], [x1 - 8, y0 + 8, 0.02], [x1 - 8, y1 - 8, 0.02], [x0 + 8, y1 - 8, 0.02]], rgb(P.park), true);
+      continue;
+    }
+    const busy = (i % 4 === 0 || j % 4 === 0 || (i + 1) % 4 === 0 || (j + 1) % 4 === 0);
+    for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) {
+      const lx0 = x0 + 5 + a * ((x1 - x0) / 2), lx1 = x0 + (a + 1) * ((x1 - x0) / 2) - 5 + (a ? 0 : 0);
+      const ly0 = y0 + 5 + b * ((y1 - y0) / 2), ly1 = y0 + (b + 1) * ((y1 - y0) / 2) - 5;
+      const hh = hash(i, j, a * 2 + b + 1), ht = (busy ? 14 : 7) + hh * hh * (busy ? 46 : 22);
+      const col = P.bld[Math.floor(hash(i, j, a * 3 + b + 9) * P.bld.length)];
+      const ccx = (lx0 + lx1) / 2, ccy = (ly0 + ly1) / 2;
+      const nx = clamp(cam.x, lx0, lx1), ny = clamp(cam.y, ly0, ly1);
+      objs.push({ d: Math.hypot(nx - cam.x, ny - cam.y), f: () => drawBox(c, boxFaces(ccx, ccy, 0, lx1 - lx0, ly1 - ly0, 0, ht), col) });
+    }
+  }
+
+  // roads
+  for (const sgm of segs) {
+    const g = sgm.g, mx = (g.ax + g.bx) / 2, my = (g.ay + g.by) / 2;
+    if (!near(mx, my, R + 100) || !(Math.abs(g.ax - pose[0]) < 700 && Math.abs(g.ay - pose[1]) < 700)) continue;
+    const hw = g.hw;
+    for (let s = 0; s < g.len; s += 25) {
+      const s1 = Math.min(g.len, s + 25), p0 = [g.ax + g.dx * s, g.ay + g.dy * s], p1 = [g.ax + g.dx * s1, g.ay + g.dy * s1];
+      fillPoly(c, [[p0[0] + g.rx * hw, p0[1] + g.ry * hw, 0.01], [p1[0] + g.rx * hw, p1[1] + g.ry * hw, 0.01], [p1[0] - g.rx * hw, p1[1] - g.ry * hw, 0.01], [p0[0] - g.rx * hw, p0[1] - g.ry * hw, 0.01]], rgb(P.road), true);
+    }
+  }
+  for (let j = J0; j <= J1; j++) for (let i = I0; i <= I1; i++) {
+    const x = i * BLOCK, y = j * BLOCK, hw = HW.art;
+    fillPoly(c, [[x - hw, y - hw, 0.012], [x + hw, y - hw, 0.012], [x + hw, y + hw, 0.012], [x - hw, y + hw, 0.012]], rgb(P.road), true);
+  }
+  // markings
+  const wm = rgb(P.mark), ym = rgb(P.yel);
+  const strip = (g, s0, s1, off, wd, z, fill) => {
+    const a = [g.ax + g.dx * s0 + g.rx * off, g.ay + g.dy * s0 + g.ry * off], b = [g.ax + g.dx * s1 + g.rx * off, g.ay + g.dy * s1 + g.ry * off];
+    fillPoly(c, [[a[0] + g.rx * wd, a[1] + g.ry * wd, z], [b[0] + g.rx * wd, b[1] + g.ry * wd, z], [b[0] - g.rx * wd, b[1] - g.ry * wd, z], [a[0] - g.rx * wd, a[1] - g.ry * wd, z]], fill, false);
+  };
+  for (const sgm of segs) {
+    const g = sgm.g, mx = (g.ax + g.bx) / 2, my = (g.ay + g.by) / 2;
+    if (!near(mx, my, R) || !(Math.abs(g.ax - pose[0]) < 600 && Math.abs(g.ay - pose[1]) < 600)) continue;
+    if (g.art) { strip(g, SB, g.len - SB, 0.28, 0.07, 0.02, ym); strip(g, SB, g.len - SB, -0.28, 0.07, 0.02, ym); }
+    else for (let s = SB + 2; s < g.len - SB - 4; s += 9) strip(g, s, s + 3.5, 0, 0.07, 0.02, ym);
+    strip(g, SB, g.len - SB, g.hw - 0.3, 0.07, 0.02, wm); strip(g, SB, g.len - SB, -(g.hw - 0.3), 0.07, 0.02, wm);
+    for (const end of [0, 1]) {                                            // crosswalks and stop lines at both ends
+      for (let k = -g.hw + 0.6; k < g.hw - 0.3; k += 1.3) {
+        const s0 = end ? g.len - 8.6 : 5.6, s1 = end ? g.len - 5.6 : 8.6;
+        strip(g, s0, s1, k, 0.33, 0.025, wm);
+      }
+      const sl = end ? g.len - SB - 0.2 : SB + 0.2;
+      const side = end ? 1 : -1;                                           // only the approach lane gets a stop line
+      strip(g, sl - 0.15, sl + 0.15, side * (g.hw / 2), g.hw / 2 - 0.2, 0.026, wm);
+    }
+  }
+  // the route as a blue ribbon (like a nav app)
+  if (ego && !ego.arrived && ego.link >= 0) {
+    const pts = routePoints(ego, lag, 520, 5);
+    for (const [wd, col, z] of [[1.9, 'rgba(10,60,170,0.85)', 0.04], [1.35, 'rgba(70,150,255,0.95)', 0.05]]) {
+      for (let i = 0; i + 1 < pts.length; i++) {
+        const a = pts[i], b = pts[i + 1], dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1, nx = -dy / L * wd, ny = dx / L * wd;
+        fillPoly(c, [[a[0] + nx, a[1] + ny, z], [b[0] + nx, b[1] + ny, z], [b[0] - nx, b[1] - ny, z], [a[0] - nx, a[1] - ny, z]], col, true);
+      }
+    }
+  }
+  // your car's marker on the road
+  if (ego && !ego.arrived && ego.link >= 0) {
+    const ring = []; for (let k = 0; k < 20; k++) ring.push([pose[0] + Math.cos(k / 20 * TAU) * 3.3, pose[1] + Math.sin(k / 20 * TAU) * 3.3, 0.06]);
+    fillPoly(c, ring, 'rgba(60,140,255,0.28)', false);
+  }
+
+  // objects: cars, signals, barricades, wrecks, the destination beacon
+  const lagOf = lag;
+  for (const car of S.cars) {
+    if (car.done || car.link < 0) continue;
+    const g = geo[car.link];
+    if (Math.abs(g.ax - pose[0]) > 700 || Math.abs(g.ay - pose[1]) > 700) continue;
+    const ps = carPose(car, lagOf);
+    const dd = Math.hypot(ps[0] - cam.x, ps[1] - cam.y); if (dd > 330) continue;
+    objs.push({ d: dd, f: () => drawCar(c, ps[0], ps[1], ps[2], car, now) });
+  }
+  for (let j = J0; j <= J1; j++) for (let i = I0; i <= I1; i++) {
+    const node = city.nodes[j * (N + 1) + i];
+    for (const lid of node.inn) {
+      const g = geo[lid];
+      objs.push({ d: Math.hypot(node.x - cam.x, node.y - cam.y) - 0.5, f: () => drawSignal(c, node, g, now) });
+    }
+  }
+  for (const sgm of segs) {
+    const L = city.links[sgm.l], g = sgm.g;
+    if (L.closed) for (const end of [0, 1]) {
+      const s = end ? g.len - SB - 3 : SB + 3, bx = g.ax + g.dx * s, by = g.ay + g.dy * s, hd = end ? g.h + Math.PI : g.h;
+      const d = Math.hypot(bx - cam.x, by - cam.y); if (d < 340) objs.push({ d, f: () => drawBarricade(c, bx, by, hd) });
+    }
+  }
+  for (let l = 0; l < S.obst.length; l++) {
+    const o = S.obst[l]; if (!o) continue;
+    const g = geo[l], pp = poseOn(g, o.s - CAR_L / 2, null, null), d = Math.hypot(pp[0] - cam.x, pp[1] - cam.y);
+    if (d < 340) objs.push({ d, f: () => drawWreck(c, pp[0], pp[1], pp[2], now) });
+  }
+  if (ego) { const D = city.nodes[ego.d], d = Math.hypot(D.x - cam.x, D.y - cam.y); if (d < 700) objs.push({ d: d + 1000, f: () => {
+    const pb = proj(D.x, D.y, 0), pt = proj(D.x, D.y, 60);
+    if (!pb || !pt) return;
+    const grd = c.createLinearGradient(0, pt[1], 0, pb[1]); grd.addColorStop(0, 'rgba(255,60,60,0)'); grd.addColorStop(1, 'rgba(255,60,60,0.55)');
+    const wd = 3.5 * cam.F / pb[2]; c.fillStyle = grd; c.fillRect(pb[0] - wd, pt[1], wd * 2, pb[1] - pt[1]);
+    c.fillStyle = 'rgb(255,60,60)'; c.beginPath(); c.arc(pb[0], pb[1], Math.max(3, 4 * cam.F / pb[2]), 0, TAU); c.fill();
+  } }); }
+  objs.sort((a, b) => b.d - a.d);
+  for (const o of objs) o.f();
+
+  // distance haze
+  const hz = c.createLinearGradient(0, horizon - h * 0.07, 0, horizon + h * 0.3);
+  const hc = P.sky1; hz.addColorStop(0, rgba(hc, 0)); hz.addColorStop(0.28, rgba(hc, 0.5)); hz.addColorStop(1, rgba(hc, 0));
+  c.fillStyle = hz; c.fillRect(0, horizon - h * 0.07, w, h * 0.37);
+
+  drawHud(c, w, h, now);
+}
+
+// ---- the navigation HUD
+function maneuver() {
+  const e = S.ego; if (!e || e.arrived || e.link < 0) return null;
+  const route = e.route; let dist = geo[e.link].len - e.s;
+  for (let k = e.ri + 1; k < route.length; k++) {
+    const a = geo[route[k - 1]], b = geo[route[k]], cr = a.dx * b.dy - a.dy * b.dx;
+    if (Math.abs(cr) > 0.5) return { turn: cr > 0 ? 'right' : 'left', dist, onto: streetName(route[k]) };
+    dist += b.len;
+  }
+  return { turn: 'arrive', dist, onto: '' };
+}
+const distText = m => { const ft = m * 3.281; return ft < 1000 ? Math.max(50, Math.round(ft / 50) * 50) + ' ft' : (ft / 5280).toFixed(1) + ' mi'; };
+function arrow(c, kind, x, y, s) {
+  c.save(); c.translate(x, y); c.scale(s, s); c.lineWidth = 7; c.lineCap = 'round'; c.lineJoin = 'round'; c.strokeStyle = '#fff'; c.fillStyle = '#fff';
+  c.beginPath();
+  if (kind === 'right') { c.moveTo(-8, 18); c.lineTo(-8, -2); c.quadraticCurveTo(-8, -10, 0, -10); c.lineTo(10, -10); c.stroke(); c.beginPath(); c.moveTo(8, -22); c.lineTo(22, -10); c.lineTo(8, 2); c.closePath(); c.fill(); }
+  else if (kind === 'left') { c.moveTo(8, 18); c.lineTo(8, -2); c.quadraticCurveTo(8, -10, 0, -10); c.lineTo(-10, -10); c.stroke(); c.beginPath(); c.moveTo(-8, -22); c.lineTo(-22, -10); c.lineTo(-8, 2); c.closePath(); c.fill(); }
+  else if (kind === 'arrive') { c.arc(0, -2, 11, 0, TAU); c.stroke(); c.beginPath(); c.arc(0, -2, 3.5, 0, TAU); c.fill(); }
+  else { c.moveTo(0, 20); c.lineTo(0, -8); c.stroke(); c.beginPath(); c.moveTo(-12, -6); c.lineTo(0, -22); c.lineTo(12, -6); c.closePath(); c.fill(); }
+  c.restore();
+}
+function rrect(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
+function drawHud(c, w, h, now) {
+  const e = S.ego, u = w / 540, font = (wt, px) => `${wt} ${Math.round(px * u)}px Inter, system-ui, sans-serif`;
+  c.textBaseline = 'middle';
+  const m = maneuver();
+  // top banner
+  rrect(c, 10 * u, 10 * u, w - 20 * u, 66 * u, 12 * u); c.fillStyle = 'rgba(18,22,30,0.9)'; c.fill();
+  if (e && e.arrived) { c.fillStyle = '#fff'; c.textAlign = 'left'; c.font = font(600, 22); c.fillText('You have arrived', 26 * u, 43 * u); }
+  else if (!m) { c.fillStyle = '#fff'; c.textAlign = 'left'; c.font = font(600, 20); c.fillText('Starting trip…', 26 * u, 43 * u); }
+  else {
+    arrow(c, m.turn === 'arrive' ? 'arrive' : m.dist > 0 ? m.turn : 'straight', 46 * u, 46 * u, 0.9 * u);
+    c.textAlign = 'left'; c.fillStyle = '#fff'; c.font = font(700, 26); c.fillText(distText(m.dist), 84 * u, 32 * u);
+    c.font = font(500, 15); c.fillStyle = 'rgba(255,255,255,0.85)';
+    c.fillText(m.turn === 'arrive' ? 'Arrive at your destination' : 'Turn ' + m.turn + ' onto ' + m.onto, 84 * u, 58 * u);
+  }
+  // reroute toast
+  const log = S.egoLog;
+  if (log.length !== chase.lastLog) {
+    const x = log[log.length - 1]; chase.lastLog = log.length;
+    if (x && x.reason !== 'trip planned' && x.reason !== 'arrived') {
+      const gain = x.before - x.after;
+      chase.toast = x.reason === 'road closed ahead' ? 'Road closed ahead. Rerouting.' : (gain >= 5 ? `Faster route found, saves ${fmt(gain)}` : 'Route updated for traffic');
+      chase.toastT = now;
+    }
+  }
+  if (chase.toast && now - chase.toastT < 6000) {
+    const tw = Math.min(w - 40 * u, 330 * u); rrect(c, (w - tw) / 2, 86 * u, tw, 34 * u, 17 * u); c.fillStyle = 'rgba(255,170,30,0.96)'; c.fill();
+    c.fillStyle = '#1a1200'; c.textAlign = 'center'; c.font = font(600, 14); c.fillText(chase.toast, w / 2, 103 * u);
+  }
+  // speed, limit, ETA
+  const v = e && !e.arrived && e.link >= 0 ? e.v * 2.237 : 0, lim = e && e.link >= 0 ? (city.links[e.link].type === 'art' ? 40 : 25) : 25;
+  rrect(c, 10 * u, h - 64 * u, 112 * u, 54 * u, 12 * u); c.fillStyle = 'rgba(18,22,30,0.9)'; c.fill();
+  c.fillStyle = '#fff'; c.textAlign = 'left'; c.font = font(700, 30); c.fillText(String(Math.round(v)), 24 * u, h - 40 * u);
+  c.font = font(500, 13); c.fillStyle = 'rgba(255,255,255,0.7)'; c.fillText('mph', 72 * u, h - 36 * u);
+  const sx = w - 52 * u, sy = h - 40 * u;
+  rrect(c, sx - 26 * u, sy - 30 * u, 52 * u, 60 * u, 8 * u); c.fillStyle = '#fff'; c.fill(); c.strokeStyle = '#111'; c.lineWidth = 2 * u; c.stroke();
+  c.fillStyle = '#111'; c.textAlign = 'center'; c.font = font(600, 9); c.fillText('SPEED', sx, sy - 19 * u); c.fillText('LIMIT', sx, sy - 10 * u);
+  c.font = font(800, 24); c.fillText(String(lim), sx, sy + 12 * u);
+  if (e && !e.arrived && e.link >= 0) {
+    const rem = Nav.eta(S, e); rrect(c, 132 * u, h - 64 * u, 150 * u, 54 * u, 12 * u); c.fillStyle = 'rgba(18,22,30,0.9)'; c.fill();
+    c.fillStyle = '#fff'; c.textAlign = 'left'; c.font = font(700, 22); c.fillText(fmt(rem), 146 * u, h - 44 * u);
+    c.font = font(500, 12); c.fillStyle = 'rgba(255,255,255,0.7)'; c.fillText('ETA, from the app', 146 * u, h - 24 * u);
+  }
+}
+
+// ------------------------------------------------------------ overview (top-down, 12 x 12 blocks)
+const ov = { x0: 0, y0: 0, k: 1, w: 0, h: 0, edits: [] };
+const WIN = 6 * BLOCK, FULL = N * BLOCK + 240;
+function ovPt(x, y) { return [(x - ov.x0) * ov.k, (y - ov.y0) * ov.k]; }
+const speedColor = f => f > 0.7 ? '#26b866' : f > 0.4 ? '#f2c230' : f > 0.12 ? '#ee8b2a' : '#e02f23';
+
+function drawOverview(now) {
+  const cv = $('ov'), { c, w, h } = fit(cv), lag = S.lag || 0, e = S.ego;
+  ov.win = ov.full ? FULL : WIN; ov.w = w; ov.h = h; ov.k = w / ov.win;
+  let ex = chase.last ? chase.last[0] : city.nodes[e.o].x, ey = chase.last ? chase.last[1] : city.nodes[e.o].y;
+  ov.x0 = ov.full ? -120 : clamp(ex - WIN / 2, -120, N * BLOCK + 120 - WIN); ov.y0 = ov.full ? -120 : clamp(ey - WIN / 2, -120, N * BLOCK + 120 - WIN);
+  const k = ov.k;
+  c.fillStyle = rgb(P.ovLand); c.fillRect(0, 0, w, h);
+  const wArt = Math.max(9, 34 * k), wLoc = Math.max(6, 22 * k), laneOff = wLoc * 0.27, laneOffA = wArt * 0.27;
+  const wOf = g => g.art ? wArt : wLoc;
+  const asphalt = dark ? '#3a404c' : '#5b616c', curb = dark ? '#6a7384' : '#c9c5b8';
+  // city blocks with rounded curb corners
+  const half = wLoc / 2 + 1;
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const [x0, y0] = ovPt(i * BLOCK, j * BLOCK), bs = BLOCK * k; if (x0 > w || y0 > h || x0 + bs < 0 || y0 + bs < 0) continue;
+    const ia = (i % 4 === 0), ib = ((i + 1) % 4 === 0), ja = (j % 4 === 0), jb = ((j + 1) % 4 === 0);
+    const l = (ia ? wArt : wLoc) / 2 + 1, r = (ib ? wArt : wLoc) / 2 + 1, t = (ja ? wArt : wLoc) / 2 + 1, bt = (jb ? wArt : wLoc) / 2 + 1;
+    c.fillStyle = rgb(P.ovBlock); rrect(c, x0 + l, y0 + t, bs - l - r, bs - t - bt, 5); c.fill();
+    if (hash(i, j) < 0.16) { c.fillStyle = rgb(P.ovPark); rrect(c, x0 + l + 3, y0 + t + 3, bs - l - r - 6, bs - t - bt - 6, 4); c.fill();
+      c.fillStyle = dark ? 'rgba(60,110,80,0.7)' : 'rgba(96,150,84,0.65)'; for (let q = 0; q < 6; q++) { c.beginPath(); c.arc(x0 + l + 8 + hash(i, j, q) * (bs - l - r - 16), y0 + t + 8 + hash(i, j, q + 9) * (bs - t - bt - 16), 3, 0, TAU); c.fill(); } }
+    else { c.fillStyle = dark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.05)';
+      const bw = (bs - l - r - 10) / 2, bh = (bs - t - bt - 10) / 2;
+      for (let a2 = 0; a2 < 2; a2++) for (let b2 = 0; b2 < 2; b2++) if (hash(i, j, a2 * 2 + b2 + 3) > 0.2) rrect(c, x0 + l + 4 + a2 * (bw + 2), y0 + t + 4 + b2 * (bh + 2), bw - 1, bh - 1, 2), c.fill(); }
+  }
+  // roads: kerb line, asphalt, centre line
+  const line = (g, width, color, dash) => {
+    const a = ovPt(g.ax, g.ay), b = ovPt(g.bx, g.by);
+    c.lineWidth = width; c.strokeStyle = color; c.setLineDash(dash || []); c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke();
+  };
+  c.lineCap = 'butt';
+  for (const sg of segs) line(sg.g, wOf(sg.g) + 2, curb);
+  for (const sg of segs) line(sg.g, wOf(sg.g), asphalt);
+  for (const n of city.nodes) {                                   // intersections: rounded squares
+    const [x, y] = ovPt(n.x, n.y); if (x < -20 || x > w + 20 || y < -20 || y > h + 20) continue;
+    const s = (n.i % 4 === 0 || n.j % 4 === 0 ? wArt : wLoc);
+    c.fillStyle = asphalt; rrect(c, x - s / 2 - 1, y - s / 2 - 1, s + 2, s + 2, 3); c.fill();
+  }
+  for (const sg of segs) { const g = sg.g; const a = ovPt(g.ax + g.dx * 18, g.ay + g.dy * 18), b = ovPt(g.bx - g.dx * 18, g.by - g.dy * 18);
+    c.lineWidth = g.art ? 1.6 : 1; c.strokeStyle = g.art ? '#e8c23c' : (dark ? 'rgba(220,220,210,0.55)' : 'rgba(255,255,255,0.75)'); c.setLineDash(g.art ? [] : [5, 5]);
+    c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke(); c.setLineDash([]); }
+  // congestion glow along the lane, per direction
+  const sum = new Float32Array(city.links.length), cnt = new Uint16Array(city.links.length);
+  for (const car of S.cars) { if (car.link < 0) continue; sum[car.link] += car.v; cnt[car.link]++; }
+  for (const sg of segs) for (const id of [sg.l, city.links[sg.l].rev]) {
+    if (id < 0 || cnt[id] < 2) continue;
+    const f = sum[id] / cnt[id] / city.links[id].vFree; if (f > 0.5) continue;
+    const g = geo[id], o = (g.art ? laneOffA : laneOff), a = ovPt(g.ax + g.dx * 14, g.ay + g.dy * 14), b = ovPt(g.bx - g.dx * 14, g.by - g.dy * 14);
+    c.lineWidth = (g.art ? wArt : wLoc) / 2 - 1; c.strokeStyle = f < 0.2 ? 'rgba(235,50,40,0.5)' : 'rgba(245,150,40,0.45)';
+    const sx = g.rx * o, sy = g.ry * o; c.beginPath(); c.moveTo(a[0] + sx, a[1] + sy); c.lineTo(b[0] + sx, b[1] + sy); c.stroke();
+  }
+  // closed streets
+  for (const sg of segs) if (city.links[sg.l].closed) {
+    const a = ovPt(sg.g.ax, sg.g.ay), b = ovPt(sg.g.bx, sg.g.by);
+    c.lineWidth = wOf(sg.g) + 1; c.strokeStyle = '#e2392b'; c.setLineDash([5, 5]); c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke(); c.setLineDash([]);
+    const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, r = 8; c.fillStyle = '#e2392b'; c.beginPath(); c.arc(mx, my, r, 0, TAU); c.fill();
+    c.fillStyle = '#fff'; c.fillRect(mx - 5, my - 1.5, 10, 3);
+  }
+  // signals
+  for (const n of city.nodes) {
+    if (n.x < ov.x0 - 50 || n.x > ov.x0 + ov.win + 50 || n.y < ov.y0 - 50 || n.y > ov.y0 + ov.win + 50) continue;
+    const [x, y] = ovPt(n.x, n.y), ew = Nav.isGreen(S, n, 'EW'), s = Math.max(2.2, wLoc * 0.3);
+    c.fillStyle = ew ? '#26b866' : '#e02f23'; c.fillRect(x - s * 1.5, y - s * 0.45, s * 3, s * 0.9);
+    c.fillStyle = ew ? '#e02f23' : '#26b866'; c.fillRect(x - s * 0.45, y - s * 1.5, s * 0.9, s * 3);
+  }
+  // route
+  if (e && !e.arrived && e.link >= 0) {
+    const pts = routePoints(e, lag, 6000, 12); c.lineWidth = Math.max(3, 8 * k); c.strokeStyle = 'rgba(40,120,255,0.55)'; c.lineJoin = 'round'; c.beginPath();
+    pts.forEach((p, i) => { const q = ovPt(p[0], p[1]); if (i) c.lineTo(q[0], q[1]); else c.moveTo(q[0], q[1]); }); c.stroke();
+  }
+  // cars: drawn as little cars in their own lane, turning through the intersections
+  const carL = clamp(CAR_L * k * 3.2, 7, 14), carW = carL * 0.55;
+  for (const car of S.cars) {
+    if (car.link < 0 || car.ego) continue;
+    const ps = carPose(car, lag), g = geo[car.link], ex = (g.art ? laneOffA : laneOff) / k - LANE;
+    const x = ps[0] - Math.sin(ps[2]) * ex, y = ps[1] + Math.cos(ps[2]) * ex;
+    if (x < ov.x0 - 20 || x > ov.x0 + ov.win + 20 || y < ov.y0 - 20 || y > ov.y0 + ov.win + 20) continue;
+    const q = ovPt(x, y), f = car.v / city.links[car.link].vFree;
+    c.save(); c.translate(q[0], q[1]); c.rotate(ps[2]);
+    c.fillStyle = car.mode ? '#8a4bd6' : speedColor(f); rrect(c, -carL / 2, -carW / 2, carL, carW, 1.8); c.fill();
+    c.lineWidth = 0.8; c.strokeStyle = 'rgba(0,0,0,0.55)'; c.stroke();
+    c.fillStyle = 'rgba(20,30,40,0.55)'; c.fillRect(-carL * 0.1, -carW * 0.36, carL * 0.32, carW * 0.72);
+    if (car.acc < -0.6 || car.v < 0.4) { c.fillStyle = '#ff2a20'; c.fillRect(-carL / 2 - 0.5, -carW * 0.42, 1.8, carW * 0.84); }
+    c.restore();
+  }
+  // accident wrecks, held brakes, stalled and slow cars
+  for (let l = 0; l < S.obst.length; l++) {
+    const o = S.obst[l]; if (!o) continue;
+    const g = geo[l], q = ovPt(g.ax + g.dx * o.s, g.ay + g.dy * o.s), pulse = 0.5 + 0.5 * Math.sin(now / 160);
+    c.fillStyle = `rgba(226,57,43,${0.18 + 0.2 * pulse})`; c.beginPath(); c.arc(q[0], q[1], 13, 0, TAU); c.fill();
+    c.fillStyle = '#e2392b'; c.beginPath(); c.moveTo(q[0], q[1] - 8); c.lineTo(q[0] + 8, q[1] + 6); c.lineTo(q[0] - 8, q[1] + 6); c.closePath(); c.fill();
+    c.fillStyle = '#fff'; c.fillRect(q[0] - 1, q[1] - 3, 2, 5); c.fillRect(q[0] - 1, q[1] + 3, 2, 2);
+  }
+  for (const car of S.cars) {
+    if (car.link < 0) continue;
+    const held = car.holdUntil > S.t, special = car.mode;
+    if (!held && !special) continue;
+    const g = geo[car.link], s = Math.min(g.len, car.s + car.v * lag), q = ovPt(g.ax + g.dx * s, g.ay + g.dy * s), pulse = 0.5 + 0.5 * Math.sin(now / 170);
+    c.lineWidth = 2; c.strokeStyle = car.crashed ? '#e2392b' : held ? '#2c7be5' : '#8a4bd6'; c.beginPath(); c.arc(q[0], q[1], 8 + 3 * pulse, 0, TAU); c.stroke();
+  }
+  // your car, its view cone and the destination
+  if (e) {
+    const D = city.nodes[e.d], dq = ovPt(D.x, D.y);
+    if (dq[0] > -20 && dq[0] < w + 20 && dq[1] > -20 && dq[1] < h + 20) {
+      c.fillStyle = '#e02f23'; c.beginPath(); c.arc(dq[0], dq[1], 7, 0, TAU); c.fill(); c.fillStyle = '#fff'; c.beginPath(); c.arc(dq[0], dq[1], 2.6, 0, TAU); c.fill();
+    }
+    if (!e.arrived && e.link >= 0 && chase.last) {
+      const p = chase.last, q = ovPt(p[0], p[1]), L = 300 * k, a = chase.hc;
+      c.fillStyle = 'rgba(40,120,255,0.18)'; c.beginPath(); c.moveTo(q[0], q[1]); c.arc(q[0], q[1], L, a - 0.52, a + 0.52); c.closePath(); c.fill();
+      c.save(); c.translate(q[0], q[1]); c.rotate(a); c.fillStyle = '#1464ff'; c.strokeStyle = '#fff'; c.lineWidth = 1.8; rrect(c, -8, -4.8, 16, 9.6, 3); c.fill(); c.stroke(); c.fillStyle = 'rgba(255,255,255,0.8)'; c.fillRect(0, -3, 4, 6); c.restore();
+    }
+  }
+  if (ov.hover && radio('tool') === 'dest') {
+    const hv = ov.hover, col = hv.ok ? '#26b866' : '#e02f23';
+    c.lineWidth = 3; c.strokeStyle = col; c.beginPath(); c.arc(hv.x, hv.y, 13, 0, TAU); c.stroke();
+    c.font = '700 12px Inter, system-ui, sans-serif'; c.textAlign = 'left'; c.textBaseline = 'middle';
+    const label = hv.ok ? hv.d + ' blocks: click to go here' : hv.d + ' blocks: too close', tw = c.measureText(label).width;
+    const lx = clamp(hv.x + 18, 4, w - tw - 14), ly = clamp(hv.y - 18, 14, h - 14);
+    c.fillStyle = col; rrect(c, lx - 5, ly - 10, tw + 10, 20, 5); c.fill(); c.fillStyle = '#fff'; c.fillText(label, lx, ly);
+  }
+  // edit ticks and the map edge
+  c.fillStyle = rgba(P.text, 0.55); c.font = '600 11px Inter, system-ui, sans-serif'; c.textAlign = 'left'; c.textBaseline = 'alphabetic';
+  c.fillText('N ↑', 8, 16);
+  // flash an acknowledgement where the person clicked
+  for (const f of ov.flash || []) { const age = now - f.t; if (age > 900) continue; c.strokeStyle = f.color; c.globalAlpha = 1 - age / 900; c.lineWidth = 2.5; c.beginPath(); c.arc(f.x, f.y, 6 + age / 22, 0, TAU); c.stroke(); c.globalAlpha = 1; }
+}
+
+// ---- clicking the overview
+function ovPick(ev) {
+  const cv = $('ov'), r = cv.getBoundingClientRect(), px = (ev.clientX - r.left) * (ov.w / r.width), py = (ev.clientY - r.top) * (ov.h / r.height);
+  const wx = ov.x0 + px / ov.k, wy = ov.y0 + py / ov.k, lag = S.lag || 0;
+  let car = null, cd = 20 / ov.k;
+  for (const c of S.cars) {
+    if (c.link < 0 || c.ego) continue;
+    const g = geo[c.link], s = Math.min(g.len, c.s + c.v * lag), d = Math.hypot(g.ax + g.dx * s + g.rx * 1.5 - wx, g.ay + g.dy * s + g.ry * 1.5 - wy);
+    if (d < cd) { cd = d; car = c; }
+  }
+  let best = null, bd = 1e9;
+  for (const sg of segs) {
+    const g = sg.g, vx = g.bx - g.ax, vy = g.by - g.ay, t = clamp(((wx - g.ax) * vx + (wy - g.ay) * vy) / (vx * vx + vy * vy), 0, 1);
+    const d = Math.hypot(g.ax + vx * t - wx, g.ay + vy * t - wy);
+    if (d < bd) { bd = d; const side = (wx - g.ax) * g.rx + (wy - g.ay) * g.ry; best = { l: side >= 0 ? sg.l : city.links[sg.l].rev, s: t * g.len, seg: sg.l }; }
+  }
+  if (bd > 60) best = null;
+  return { car, road: best, px, py };
+}
+function nodeAt(ev) {
+  const cv = $('ov'), r = cv.getBoundingClientRect(), px = (ev.clientX - r.left) * (ov.w / r.width), py = (ev.clientY - r.top) * (ov.h / r.height);
+  const i = clamp(Math.round((ov.x0 + px / ov.k) / BLOCK), 0, N), j = clamp(Math.round((ov.y0 + py / ov.k) / BLOCK), 0, N);
+  const q = ovPt(i * BLOCK, j * BLOCK); return { id: j * (N + 1) + i, i, j, px: q[0], py: q[1] };
+}
+const nodeDist = (a, b) => { const A = city.nodes[a], B = city.nodes[b]; return Math.abs(A.i - B.i) + Math.abs(A.j - B.j); };
+function flash(px, py, color) { (ov.flash = ov.flash || []).push({ x: px, y: py, color, t: performance.now() }); if (ov.flash.length > 8) ov.flash.shift(); }
+function note(msg) { $('ovHint').textContent = msg; }
+function ovClick(ev) {
+  const tool = radio('tool'), pk = ovPick(ev), now = S.t;
+  if (tool === 'dest') {
+    const n = nodeAt(ev); const e = S.ego;
+    if (!e) return;
+    const from = e.arrived || e.link < 0 ? (e.arrived ? e.d : e.o) : city.links[e.link].to, d = nodeDist(from, n.id);
+    if (n.id === e.d && !e.arrived) return note('That is already your destination.');
+    if (d <= 8) { flash(n.px, n.py, '#e02f23'); return note(`Too close: that is ${d} blocks away. Pick an intersection more than 8 blocks from your car (green ring).`); }
+    let ok = false;
+    if (e.arrived) { Nav.addEgo(S, e.d, n.id); if (S.ego) { S.ego.vmul = +$('vm').value / 100; resetChase(); ok = true; } }
+    else ok = Nav.setEgoDestination(S, n.id);
+    if (!ok) return note('No route to that intersection. Try another one.');
+    chase.lastLog = 0; flash(n.px, n.py, '#26b866');
+    return note(`Destination set, ${d} blocks away. Follow the blue line, and watch the route change in the car view.`);
+  }
+  if (tool === 'phantom') {
+    if (!pk.car) return note('Click directly on a car to tap its brakes.');
+    Nav.tapBrake(S, pk.car, +$('hold').value); flash(pk.px, pk.py, '#2c7be5'); ov.edits.push({ t: S.t, k: 'B' });
+    note(`Brake tap: that car stops hard for ${$('hold').value} s, then drives off. Watch the cars behind it.`);
+  } else if (tool === 'stall') {
+    if (!pk.car) return note('Click directly on a car to make it a slow driver, then a stalled car, then normal again.');
+    const next = !pk.car.mode ? 'slow' : pk.car.mode === 'slow' ? 'stall' : null; Nav.setCarMode(S, pk.car, next); flash(pk.px, pk.py, '#8a4bd6'); ov.edits.push({ t: S.t, k: 'S' });
+    note(next === 'slow' ? 'Slow driver: crawling at about 9 mph in a single-lane street.' : next === 'stall' ? 'Stalled car: stopped in its lane until you click it again.' : 'Car back to normal.');
+  } else if (tool === 'accident') {
+    if (!pk.road) return note('Click on a road to cause an accident there.');
+    Nav.addAccident(S, pk.road.l, pk.road.s, +$('acc').value); flash(pk.px, pk.py, '#e2392b'); ov.edits.push({ t: S.t, k: 'A' });
+    note(`Accident on ${streetName(pk.road.l)}: it blocks that lane for ${$('acc').value} s. Drivers who learn of it from traffic data will go around.`);
+  } else if (tool === 'block') {
+    if (!pk.road) return note('Click on a road to close that block.');
+    const on = !city.links[pk.road.l].closed; Nav.blockStreet(S, pk.road.l, on); flash(pk.px, pk.py, '#e2392b'); ov.edits.push({ t: S.t, k: 'R' });
+    note(on ? `${streetName(pk.road.l)} closed between these intersections. Drivers reroute straight away.` : 'Road reopened.');
+  } else {
+    let done = false;
+    if (pk.road) { const L = city.links[pk.road.l]; if (L.closed) { Nav.blockStreet(S, pk.road.l, false); done = true; } if (S.obst[pk.road.l]) { S.obst[pk.road.l] = null; done = true; } if (S.obst[L.rev]) { S.obst[L.rev] = null; done = true; } }
+    if (pk.car && (pk.car.mode || pk.car.holdUntil > S.t)) { pk.car.mode = null; pk.car.holdUntil = 0; pk.car.crashed = false; done = true; }
+    flash(pk.px, pk.py, '#888'); note(done ? 'Removed.' : 'Nothing to remove here.');
+  }
+}
+
+// ------------------------------------------------------------ jam chart: how many cars are stopped
+function drawJam(cv) {
+  const { c: g, w, h } = fit(cv); g.clearRect(0, 0, w, h);
+  const pl = 34, pr = 8, pt = 8, pb = 18, pts = S.samples.slice(-72);
+  g.font = '11px Inter, system-ui, sans-serif'; g.fillStyle = rgba(P.text, 0.6);
+  if (pts.length < 2) { g.fillText('Collecting data…', pl, h / 2); return; }
+  const t0 = pts[0].t, t1 = pts[pts.length - 1].t, ymax = Math.max(0.3, ...pts.map(p => p.stopped)) * 1.1;
+  const X = t => pl + (t - t0) / (t1 - t0 || 1) * (w - pl - pr), Y = v => h - pb - v / ymax * (h - pt - pb);
+  g.strokeStyle = rgba(P.text, 0.12); g.lineWidth = 1; g.textAlign = 'right';
+  for (let k = 0; k <= 2; k++) { const v = ymax * k / 2, y = Y(v); g.beginPath(); g.moveTo(pl, y); g.lineTo(w - pr, y); g.stroke(); g.fillText(Math.round(v * 100) + '%', pl - 5, y + 4); }
+  g.beginPath(); pts.forEach((p, i) => { const x = X(p.t), y = Y(p.stopped); if (i) g.lineTo(x, y); else g.moveTo(x, y); });
+  g.lineTo(X(t1), Y(0)); g.lineTo(X(t0), Y(0)); g.closePath(); g.fillStyle = 'rgba(224,47,35,0.18)'; g.fill();
+  g.strokeStyle = '#e02f23'; g.lineWidth = 2; g.beginPath(); pts.forEach((p, i) => { const x = X(p.t), y = Y(p.stopped); if (i) g.lineTo(x, y); else g.moveTo(x, y); }); g.stroke();
+  const col = { B: '#2c7be5', S: '#8a4bd6', A: '#e2392b', R: '#e2392b' };
+  g.textAlign = 'center'; g.font = '600 10px Inter, system-ui, sans-serif';
+  for (const ed of ov.edits) { if (ed.t < t0) continue; const x = X(ed.t); g.strokeStyle = col[ed.k]; g.lineWidth = 1.5; g.setLineDash([3, 3]); g.beginPath(); g.moveTo(x, pt); g.lineTo(x, h - pb); g.stroke(); g.setLineDash([]); g.fillStyle = col[ed.k]; g.fillText(ed.k, x, h - 5); }
+  g.textAlign = 'left'; g.fillStyle = rgba(P.text, 0.6); g.font = '11px Inter, system-ui, sans-serif'; g.fillText('last 6 min', pl, h - 4 > 0 ? h - 4 : 10);
+}
+
+// ------------------------------------------------------------ the simulation, and the controls
+let paused = false, accum = 0, lastUI = 0, arrivedAt = 0, rng = Nav.rng(7);
+const speedOf = () => +$('spd').value;
+function params() { return { engine: 'idm', cars: +$('cars').value, appShare: +$('app').value / 100, delay: +$('delay').value, replan: 20 }; }
+function farPair() {
+  const W = N + 1;
+  for (;;) {
+    const oi = 2 + Math.floor(rng() * (W - 4)), oj = 2 + Math.floor(rng() * (W - 4)), di = Math.floor(rng() * W), dj = Math.floor(rng() * W);
+    if (Math.abs(oi - di) + Math.abs(oj - dj) >= 14) return [oj * W + oi, dj * W + di];
+  }
+}
+function resetChase() { chase.last = null; chase.hc = null; chase.lastLog = 0; chase.toast = null; arrivedAt = 0; }
+function newTrip() {
+  if (S.ego) S.ego.ego = false;
+  const [o, d] = farPair(); Nav.addEgo(S, o, d); S.ego.vmul = +$('vm').value / 100; resetChase();
+}
+function build() {
+  S = Nav.createSim(Nav.buildGrid(), params(), 11); buildWorld(); ov.edits = [];
+  Nav.advance(S, 150); newTrip(); accum = 0;
+}
+function out(id, txt) { const el = $(id); if (el.textContent !== txt) el.textContent = txt; }
+function bind(id, f, on) { const el = $(id), o = $(id + 'O'), upd = () => { o.textContent = f(+el.value); if (on && S) on(+el.value); }; el.addEventListener('input', upd); upd(); }
+bind('cars', v => v.toLocaleString(), v => { S.P.cars = v; });
+bind('app', v => v + '%', v => { S.P.appShare = v / 100; });
+bind('delay', v => v === 0 ? 'live' : v < 60 ? v + ' s' : (v / 60) + ' min', v => { S.P.delay = v; });
+bind('vm', v => v + '% of limit', v => { if (S && S.ego) S.ego.vmul = v / 100; });
+bind('hold', v => v + ' s'); bind('acc', v => v + ' s'); bind('spd', v => v + '×');
+for (const el of document.querySelectorAll('input[name=tool]')) el.addEventListener('change', () => {
+  note({ dest: 'Set destination: click an intersection more than 8 blocks from your car. Green ring = OK, red = too close.', phantom: 'Brake tap: click a car. It stops hard, holds, then drives off. Cars behind it pile up.', accident: 'Accident: click a road. It blocks that lane for a while.', block: 'Road block: click a road to close that block. Click it again to reopen.', stall: 'Slow or stalled car: click a car. Click again to cycle slow, stalled, normal.', erase: 'Remove: click an edit to take it away.' }[radio('tool')]);
+});
+$('ov').addEventListener('click', ev => ovClick(ev));
+$('ov').addEventListener('mousemove', ev => {
+  if (radio('tool') !== 'dest' || !S) { ov.hover = null; return; }
+  const n = nodeAt(ev), e = S.ego; if (!e) return;
+  const from = e.arrived ? e.d : e.link < 0 ? e.o : city.links[e.link].to, d = nodeDist(from, n.id);
+  ov.hover = { x: n.px, y: n.py, d, ok: d > 8 };
+});
+$('ov').addEventListener('mouseleave', () => { ov.hover = null; });
+function setBig(on) { const card = $('ov').closest('.card'); card.classList.toggle('big', on); document.body.classList.toggle('mapbig', on); ov.full = on; $('expand').textContent = on ? 'Close map' : 'Expand map'; $('expand').setAttribute('aria-expanded', on); }
+$('expand').addEventListener('click', () => setBig(!ov.full));
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && ov.full) setBig(false); });
+$('newTrip').addEventListener('click', newTrip);
+$('pause').addEventListener('click', e => { paused = !paused; e.currentTarget.textContent = paused ? 'Resume' : 'Pause'; });
+$('clearAll').addEventListener('click', () => { Nav.clearEdits(S); ov.edits = []; note('All edits cleared.'); });
+$('restart').addEventListener('click', build);
+
+build(); detectTheme();
+let last = performance.now(), frameN = 0;
+function frame(now) {
+  const dt = Math.min(0.1, (now - last) / 1000); last = now; frameN++;
+  try {
+    if (frameN % 30 === 0) detectTheme();
+    if (!paused) {
+      accum += dt * speedOf(); let n = 0;
+      while (accum >= 0.1 && n < 80) { Nav.step(S, 0.1); accum -= 0.1; n++; }
+      if (n >= 80) accum = 0;
+    }
+    S.lag = paused ? 0 : accum;
+    drawOverview(now); drawChase(now, dt);
+    const e = S.ego;
+    if (e && e.arrived && !arrivedAt) arrivedAt = now;
+    if (arrivedAt && now - arrivedAt > 9000) newTrip();
+    if (now - lastUI > 250 && e) {
+      lastUI = now;
+      out('sEta', e.arrived ? 'Arrived' : e.link < 0 ? 'Waiting' : fmt(Nav.eta(S, e)));
+      out('sTrip', fmt((e.arrived || S.t) - e.t0)); out('sRe', String(e.reroutes));
+      const smp = S.samples[S.samples.length - 1]; out('sStop', smp ? Math.round(smp.stopped * 100) + '%' : '–');
+      const lg = S.egoLog.slice().reverse().slice(0, 6);
+      $('log').innerHTML = lg.map(x => {
+        const what = x.reason === 'trip planned' ? 'Route planned' : x.reason === 'arrived' ? 'Arrived' : (x.reason === 'road closed ahead' ? 'Road closed ahead' : 'Faster route found') + (isFinite(x.before) ? `: ETA ${fmt(x.before)} → ${fmt(x.after)}` : '');
+        return `<li><time>${fmt(x.t - e.t0)}</time><span>${what}</span></li>`;
+      }).join('');
+    }
+  } catch (err) { console.error(err); }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+window.NavLab = { get S() { return S; }, ov };
+}
+
+</script>
+</body>
+</html>
